@@ -1,0 +1,9 @@
+[[repos]]
+repo = "local"
+hooks = [
+  { id = "format", name = "Format Python", language = "system", entry = "mise run format --", types = ["python"], stages = ["pre-commit"] },
+  { id = "lint", name = "Lint Python", language = "system", entry = "mise run lint --", types = ["python"], stages = ["pre-commit"] },
+  { id = "typecheck", name = "Check Python types", language = "system", entry = "mise run typecheck", types = ["python"], stages = ["pre-push"], pass_filenames = false, include_deleted = true },
+  { id = "sql-lint", name = "Check PostgreSQL statements", language = "system", entry = "uv run squawk --", files = '\.sql$', stages = ["pre-commit"] },
+  { id = "analysis", name = "Check backend structure and migrations", language = "system", entry = "mise run modules-lint ::: code-lint", files = '\.(py|sql|mako)$|^alembic\.ini$|^migrations/', stages = ["pre-push"], pass_filenames = false, include_deleted = true },
+]

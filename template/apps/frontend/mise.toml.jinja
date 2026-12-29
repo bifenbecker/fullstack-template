@@ -1,0 +1,120 @@
+{% from "env.jinja" import prefix with context -%}
+[env]
+_.path = "./node_modules/.bin"
+JITI_FS_CACHE = "false"
+PLAYWRIGHT_TRANSFORM_CACHE_DIR = "{% raw %}{{config_root}}{% endraw %}/.tmp/playwright"
+
+[_.release]
+current = 'jq -r .version package.json'
+bump = 'npm version --no-git-tag-version --ignore-scripts "$1"'
+next_version = 'git-cliff --offline --count-tags "^frontend/" --bumped-version'
+changelog = 'git-cliff --offline --tag-pattern "^frontend/v[0-9]+\.[0-9]+\.[0-9]+$" --strip all --unreleased --tag "$1"'
+
+[tasks.docker-build]
+description = "Build the frontend Docker image"
+tags = ["build"]
+usage = '''
+flag "--name <name>" help="Image name (defaults to the package name with a -frontend suffix)"
+flag "--version <version>" help="Image tag (defaults to the package version)"
+example "mise run //apps/frontend:docker-build --name web --version local"
+'''
+run = '''
+metadata=$(npm pkg get name version --json)
+name=${usage_name:-$(echo "$metadata" | jq -r .name)-frontend}
+version=${usage_version:-$(echo "$metadata" | jq -r .version)}
+docker build -f Dockerfile -t "$name:$version" ../..
+'''
+
+[tasks.install]
+description = "Install frontend dependencies from package-lock.json"
+tags = ["setup"]
+run = "npm ci"
+
+[tasks.dev]
+description = "Start the Vite development server"
+tags = ["dev"]
+run = "vite"
+
+[tasks.lint]
+description = "Lint frontend code and styles with Oxlint and Stylelint"
+tags = ["quality"]
+run = '''
+#!/bin/sh
+set -e
+oxlint --no-error-on-unmatched-pattern -- "$@"
+stylelint -- "${@:-src/**/*.css}"
+'''
+
+[tasks.format]
+description = "Apply lint fixes and format frontend files with Oxfmt"
+tags = ["quality"]
+run = '''
+#!/bin/sh
+set -e
+oxlint --fix --no-error-on-unmatched-pattern -- "$@"
+stylelint --fix -- "${@:-src/**/*.css}"
+oxfmt -- "$@"
+'''
+
+[tasks.typecheck]
+description = "Check TypeScript types"
+tags = ["quality"]
+run = "tsc --noEmit"
+
+[tasks.modules-lint]
+description = "Check module boundaries with Steiger and dependency-cruiser"
+tags = ["quality"]
+run = ["steiger ./src", "depcruise src"]
+
+[tasks.dependencies-lint]
+description = "Report unused frontend dependencies with Knip"
+tags = ["quality"]
+run = "knip --include dependencies,devDependencies --no-exit-code"
+
+[tasks.check]
+description = "Run frontend lint, type, architecture and formatting checks"
+tags = ["quality"]
+depends = ["lint", "modules-lint", "typecheck", "dependencies-lint"]
+run = "oxfmt --check"
+
+[tasks.test]
+description = "Run unit and component tests with Vitest"
+tags = ["test"]
+run = "vitest run"
+
+[tasks.test-coverage]
+description = "Run Vitest with code coverage"
+tags = ["test", "coverage"]
+run = "vitest run --coverage.enabled --coverage.reporter=text --coverage.reporter=html --coverage.reporter=lcov --coverage.reporter=cobertura"
+
+[tasks.build]
+description = "Check types and build the production bundle with Vite"
+tags = ["build"]
+depends = ["typecheck"]
+run = "vite build"
+
+[tasks.bundle-analyze]
+description = "Analyze the frontend bundle in .tmp/bundle/index.html"
+tags = ["build"]
+run = "vite build --mode analyze"
+
+[tasks.openapi]
+description = "Regenerate the TypeScript client from the backend OpenAPI schema"
+tags = ["api"]
+run = "openapi-ts"
+
+[tasks.e2e]
+description = "Run end-to-end tests with Playwright"
+tags = ["test"]
+run = "playwright test"
+
+[tasks.e2e-coverage]
+description = "Run desktop Chromium tests with code coverage"
+tags = ["test", "coverage"]
+env.PLAYWRIGHT_COVERAGE = "1"
+run = "playwright test --project=desktop-chromium"
+
+[tasks.bombadil]
+description = "Explore the running app with Bombadil for one minute"
+tags = ["test"]
+run = 'bombadil browser test --headless --time-limit 1m "http://127.0.0.1:${{ prefix }}_WEB__PORT"'

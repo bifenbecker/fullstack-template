@@ -1,0 +1,46 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Application to release
+        type: choice
+        options: [backend, frontend]
+        required: true
+      version:
+        description: Optional X.Y.Z override
+        type: string
+  push:
+    branches: [main]
+    paths: [apps/backend/CHANGELOG.md, apps/frontend/CHANGELOG.md]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && !github.event.deleted
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          token: ${{ env.GH_TOKEN }}
+      - uses: ./.github/actions/setup
+        with:
+          bot: automation-bot
+      - if: github.event_name == 'workflow_dispatch'
+        env:
+          APP: ${{ inputs.app }}
+          VERSION: ${{ inputs.version }}
+        run: mise run release "$APP" "$VERSION"
+      - if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          for app in backend frontend; do
+            changed=$(git diff --name-only "$BEFORE" HEAD -- "apps/$app/CHANGELOG.md")
+            if [[ -n $changed ]]; then mise run release-publish "$app"; fi
+          done

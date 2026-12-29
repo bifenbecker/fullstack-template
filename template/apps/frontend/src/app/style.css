@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #006858;
+  --color-brand-hover: #004c40;
+}

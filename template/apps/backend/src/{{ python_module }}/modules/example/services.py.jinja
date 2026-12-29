@@ -1,0 +1,18 @@
+"""Example application services."""
+
+from advanced_alchemy.service import SQLAlchemyAsyncRepositoryService
+
+from {{ python_module }}.modules.example.models import Example
+from {{ python_module }}.modules.example.repositories import ExampleRepository
+
+
+class ExampleService(SQLAlchemyAsyncRepositoryService[Example, ExampleRepository]):
+    """Provide example operations within the current session."""
+
+    repository_type = ExampleRepository
+
+    async def create_example(self, value: str) -> Example:
+        """Commit the insert before invalidating cached lists."""
+        example = await self.create(Example(value=value), auto_commit=True, auto_refresh=False)
+        await self.repository.invalidate_lists()
+        return example

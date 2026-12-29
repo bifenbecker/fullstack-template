@@ -1,0 +1,9 @@
+{
+  "include": ["docs/architecture/**/*.md", "docs/modules.md", "docs/review.md"],
+  "rules": [
+    { "path": "apps/backend/tests/**", "rule": "docs/testing.md", "merge_system_rule": true },
+    { "path": "apps/frontend/tests/**", "rule": "docs/testing.md", "merge_system_rule": true },
+    { "path": "apps/backend/src/**", "rule": "docs/styleguide/python.md", "merge_system_rule": true },
+    { "path": "apps/frontend/src/**", "rule": "docs/styleguide/typescript.md", "merge_system_rule": true }
+  ]
+}

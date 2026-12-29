@@ -1,0 +1,40 @@
+name: Nightly
+on:
+    schedule:
+        - cron: "17 2 * * *"
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    nightly:
+        runs-on: ubuntu-latest
+        timeout-minutes: 90
+        env:
+            PLAYWRIGHT_BASE_URL: http://127.0.0.1:5173
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+              with:
+                  dependencies: "true"
+            - run: mise run migrate
+            - run: docker compose up -d --build --wait backend frontend
+            - run: curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:8000/health
+            - run: mise -C apps/frontend exec -- playwright install --with-deps chromium webkit
+            - run: mise run //apps/frontend:e2e
+            - run: mise run //apps/frontend:bombadil
+            - run: mise run //apps/backend:api-fuzz
+            - run: mise run //apps/backend:mutation
+            - if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              with:
+                  name: backend-mutation
+                  include-hidden-files: true
+                  path: apps/backend/.tmp/mutation/
+            - run: mise run links
+            - run: mise run security
+            - if: always()
+              run: docker compose --profile '*' down -v

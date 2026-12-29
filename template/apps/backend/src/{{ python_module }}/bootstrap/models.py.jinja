@@ -1,0 +1,6 @@
+"""Load all mapped tables for migrations and test databases."""
+
+from {{ python_module }}.kernel.database import Base
+from {{ python_module }}.modules.example.models import Example
+
+__all__ = ["Base", "Example"]

@@ -1,0 +1,48 @@
+{% from "env.jinja" import prefix with context -%}
+{% set var = '${' ~ prefix -%}
+services:
+  db:
+    image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    environment:
+      POSTGRES_USER: {{ var }}_DB__USER:?}
+      POSTGRES_PASSWORD: {{ var }}_DB__PASSWORD:?Set the database password in .env}
+      POSTGRES_DB: {{ var }}_DB__NAME:?}
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 1s
+      timeout: 3s
+      retries: 30
+    ports:
+      - "127.0.0.1:{{ var }}_DB__PORT:?}:5432"
+    volumes:
+      - db19:/var/lib/postgresql
+  backend:
+    profiles: [stack]
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    environment:
+      {{ prefix }}_ENV: {{ var }}_ENV:-dev}
+      {{ prefix }}_WEB__PORT: {{ var }}_WEB__PORT:?}
+      {{ prefix }}_DB__HOST: db
+      {{ prefix }}_DB__PORT: "5432"
+      {{ prefix }}_DB__USER: {{ var }}_DB__USER:?}
+      {{ prefix }}_DB__PASSWORD: {{ var }}_DB__PASSWORD:?}
+      {{ prefix }}_DB__NAME: {{ var }}_DB__NAME:?}
+    ports:
+      - "127.0.0.1:{{ var }}_API__PORT:?}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+  frontend:
+    profiles: [stack]
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+    ports:
+      - "127.0.0.1:{{ var }}_WEB__PORT:?}:8080"
+    depends_on:
+      - backend
+
+volumes:
+  db19:

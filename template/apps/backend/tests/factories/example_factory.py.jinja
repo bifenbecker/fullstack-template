@@ -1,0 +1,9 @@
+from polyfactory.factories.pydantic_factory import ModelFactory
+
+from {{ python_module }}.modules.example.schemas import ExampleCreate
+
+
+class ExampleCreateFactory(ModelFactory[ExampleCreate]):
+    @classmethod
+    def value(cls) -> str:
+        return cls.__faker__.pystr()

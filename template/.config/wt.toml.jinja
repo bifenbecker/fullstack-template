@@ -1,0 +1,51 @@
+{% from "env.jinja" import prefix with context -%}
+# post-start = "mise run dev"
+
+# Copy local settings before installing dependencies in a new worktree.
+[[pre-start]]
+copy = "wt step copy-ignored"
+
+# Reserve a block of 16 ports. Keep web first so wt list points to it.
+[[pre-start]]
+env = '''
+set -eu
+if [ ! -e .env ]; then
+    password=$(openssl rand -hex 24)
+    (umask 077; set -C; sed "s/_DB__PASSWORD=$/_DB__PASSWORD=$password/" .env.example > .env)
+fi
+base={% raw %}{{ 10000 + ((worktree_path | hash_port) % 3000) * 16 }}{% endraw %}
+services=$(mise config get --file mise.toml _.worktree.services)
+ports=$(printf '%s\n' "$services" | jq -er --argjson base "$base" '
+    if .[0] != "web" or length > 16 or any(.[]; test("^[a-z][a-z0-9_]*$") | not) or length != (unique | length)
+    then error("Expected web first and at most 16 unique service names")
+    else to_entries[] | "{{ prefix }}_\(.value | ascii_upcase)__PORT=\($base + .key)" end
+')
+git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r file; do
+    if grep -qsx "{{ prefix }}_WEB__PORT=$base" "$file/.env.local"; then
+        echo "Worktree port block $base already in use by $file" >&2
+        exit 1
+    fi
+done
+set -C
+printf '%s\n' "COMPOSE_PROJECT_NAME={{ prefix | lower }}-$base" "$ports" > .env.local
+'''
+
+[[pre-start]]
+install = "mise run install"
+
+[list]
+url = "http://127.0.0.1:{% raw %}{{ 10000 + ((worktree_path | hash_port) % 3000) * 16 }}{% endraw %}"
+
+[step.copy-ignored]
+include = ["/.env"]
+exclude = [".tmp/"]
+reflink-only = false
+
+[aliases]
+check = "mise run check"
+
+[commit.generation]
+template-append = """
+Write an English, ASCII-only Conventional Commit message.
+Follow .gitmessage.
+"""

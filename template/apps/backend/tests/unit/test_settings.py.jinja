@@ -1,0 +1,51 @@
+{% from "env.jinja" import prefix with context -%}
+from typing import TYPE_CHECKING
+
+import pytest
+from sqlalchemy.engine import make_url
+
+from {{ python_module }}.kernel import settings as config
+from {{ python_module }}.kernel.env import Env
+from {{ python_module }}.kernel.settings import CacheSettings, DatabaseSettings, LogSettings, Settings
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+@pytest.mark.unit
+def test_settings_repr_only_exposes_environment() -> None:
+    settings = Settings(
+        current_env=Env.TESTING,
+        title="Test",
+        version="1.0",
+        description="",
+        log=LogSettings(level="INFO"),
+        cache=CacheSettings(ttl_seconds=60),
+        db=DatabaseSettings("localhost", 5432, "user", "secret", "test"),
+    )
+
+    assert repr(settings) == f"Settings(current_env={Env.TESTING!r})"
+    assert settings.__rich_repr__() == [("current_env", Env.TESTING)]
+    assert "secret" not in repr(settings.db)
+    assert "secret" not in repr(settings.db.__rich_repr__())
+
+
+@pytest.mark.unit
+def test_worktree_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    for key in ("ENV", "DB__PORT", "WEB__PORT", "LOG__LEVEL"):
+        monkeypatch.setenv(f"{{ prefix }}_{key}", "")
+        monkeypatch.delenv(f"{{ prefix }}_{key}")
+    monkeypatch.setenv("{{ prefix }}_DB__USER", "app")
+    monkeypatch.setenv("{{ prefix }}_DB__HOST", "localhost")
+    monkeypatch.setenv("{{ prefix }}_DB__NAME", "test")
+    monkeypatch.setenv("{{ prefix }}_DB__PASSWORD", "a@b:/?#")
+    (tmp_path / ".env").write_text("{{ prefix }}_ENV=dev\n{{ prefix }}_DB__PORT=5432\n")
+    (tmp_path / ".env.local").write_text("{{ prefix }}_DB__PORT=15432\n{{ prefix }}_WEB__PORT=15430\n")
+
+    settings = Settings.init()
+    assert settings.web
+    assert settings.web.port == 15430
+    assert settings.db.port == 15432
+    assert make_url(settings.db.url).password == "a@b:/?#"
+    assert settings.log.level == "DEBUG"

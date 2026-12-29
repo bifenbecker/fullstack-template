@@ -1,0 +1,34 @@
+[files]
+extend-exclude = [
+  ".git",
+  ".agents/skills/{a11y-debugging,accessibility,brand,design,statechart,ui-styling,ui-ux-pro-max,unslop,web-design-guidelines}/**",
+]
+ignore-hidden = false
+ignore-dot = false
+ignore-global = false
+ignore-parent = false
+
+[default]
+check-filename = true
+check-file = true
+unicode = true
+locale = "en-us"
+extend-ignore-re = ['\([0-9a-f]{7}\)', '\b[0-9a-f]{40}\b', '(?m)^_commit: [0-9a-f]{7,40}$']
+
+[type.agent]
+extend-glob = ["database-architect.md", "database-optimizer.md", "frontend-developer.md"]
+
+[type.agent.extend-words]
+BRIN = "BRIN"
+axe = "axe"
+
+[type.skill]
+extend-glob = ["SKILL.md"]
+locale = "en"
+
+[type.lock]
+check-file = true
+
+[type.lock.extend-identifiers]
+certifi = "certifi"
+ono = "ono"

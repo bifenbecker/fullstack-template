@@ -1,0 +1,45 @@
+{% from "env.jinja" import prefix with context -%}
+# {{ project_name }}
+
+{{ project_description }}
+
+## Run locally
+
+Copy `.env.example` to `.env` and set `{{ prefix }}_DB__PASSWORD` using the command in the example.
+Review and trust the root and app `mise.toml` files, then run `mise install --monorepo --locked` and `mise run setup`.
+Optionally, run `uvx library-skills` in `apps/backend` to review and install agent skills bundled with your dependencies.
+Run `mise run dev` for the [web app](http://127.0.0.1:5173) and [API docs](http://127.0.0.1:8000/docs). See `mise run help` for all commands.
+
+## Configuration
+
+- Root `.env` holds deployment settings. `.env.local` overrides them for this checkout. Keep both files out of Git.
+- `apps/backend/settings.toml` holds shared defaults. Select `dev` (default), `testing`, or `prod` with `{{ prefix }}_ENV`. Override nested keys with `__`, for example `{{ prefix }}_LOG__LEVEL=WARNING`.
+- The API and Alembic build the PostgreSQL URL from `{{ prefix }}_DB__*`. Inject credentials through the deployment platform in production.
+- Vite and Playwright use `{{ prefix }}_WEB__PORT` and `{{ prefix }}_API__PORT`. Set `API_PROXY_TARGET` for an external API. Treat every `VITE_` variable as public.
+- Development CORS follows the local web port. Production serves `/api/` on the same origin. Vite and Compose's Nginx share the host web port; run one at a time.
+
+### Parallel worktrees
+
+Worktrunk copies the primary checkout's `.env` or initializes one from `.env.example` with a random password. It creates `.env.local` before installing dependencies. Keep `web` first in `[_.worktree].services` in `mise.toml`. Each entry gets a port in a block of 16 and each checkout has its own Compose project. Append new services before creating their worktrees.
+
+Run `mise run migrate` and `mise run dev` in the worktree. For direct Compose commands use `mise exec -- docker compose` or `docker compose --env-file .env --env-file .env.local`. Stop the stack with `mise exec -- docker compose --profile stack down` before removing a worktree.
+
+`apps/backend/main.py` exposes `main:app`. FastAPI serves application routes under `/api`, the schema at `/openapi.json` and the health check at `/health`.
+
+{% if board_kind != "none" -%}
+## Set up the task board
+
+Follow the [Board CLI login instructions](https://github.com/bifenbecker/board-cli) for {{ {"github": "GitHub Projects", "gitlab": "GitLab", "linear": "Linear", "jira": "Jira"}[board_kind] }}.
+If `workflow.toml` is missing, run `mise run board-init -- <board-url>{% if board_kind == 'github' %} --repo <owner/repo>{% endif %}` from the repository root.
+Review the status categories in `[board.statuses]`, run `mise exec -- board doctor` and commit `workflow.toml` without credentials.
+
+{% endif -%}
+## Ship a feature or fix
+
+See the [task workflow](docs/workflow/CONTEXT.md) and [Git flow](docs/git-flow.md).
+
+{% if platform == "github" -%}
+Enable **Settings → General → Pull Requests → Automatically delete head branches** once per repository.
+{% else -%}
+New merge requests opened by `ship` delete the source branch after merge.
+{% endif -%}

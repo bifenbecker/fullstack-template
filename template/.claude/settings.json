@@ -1,0 +1,31 @@
+{
+  "permissions": {
+    "ask": ["Edit(/docs/**)"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Edit|MultiEdit|Write|Bash|PowerShell)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; bash \"$root/.agents/hooks/remind.sh\"",
+            "shell": "bash"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Edit|MultiEdit|Write)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; bash \"$root/.agents/hooks/lint-format.sh\"",
+            "shell": "bash"
+          }
+        ]
+      }
+    ]
+  }
+}

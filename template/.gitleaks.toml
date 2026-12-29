@@ -1,0 +1,10 @@
+# Secret scanning. Extends the shipped rule set rather than replacing it, so a new rule upstream
+# arrives without an edit here.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Files whose whole point is to look like configuration without being any"
+paths = [
+    '''\.env\.example$''',
+]

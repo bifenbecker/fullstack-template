@@ -1,0 +1,163 @@
+"""The database the tests run against, and how a test gets a clean one.
+
+One Postgres is started for the whole run and shared by the workers; each worker owns a database
+inside it and builds the schema from the metadata, so a table is testable before a revision exists
+for it. That the revisions agree with the metadata is a separate question, asked by `alembic check`.
+
+TEST_DATABASE_URL selects an existing server. Each fixture drops only the database it created.
+"""
+
+import os
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Final
+from uuid import uuid4
+
+import psycopg
+import pytest
+from psycopg import sql
+from sqlalchemy import func, select, text
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.ext.asyncio import create_async_engine
+from testcontainers.community.postgres import PostgresContainer
+
+from {{ python_module }}.bootstrap.models import Base
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Generator
+
+    from sqlalchemy.ext.asyncio import AsyncEngine
+    from xdist.workermanage import WorkerController
+
+POSTGRES_IMAGE: Final[str] = "postgres:19.0-alpine"
+ADMIN_DB: Final[str] = "postgres"
+WORKER_INPUT_KEY: Final[str] = "postgres_admin_url"
+EXTERNAL_ADMIN_URL_VAR: Final[str] = "TEST_DATABASE_URL"
+
+CONTAINER_KEY: Final[pytest.StashKey[PostgresContainer]] = pytest.StashKey()
+ADMIN_URL_KEY: Final[pytest.StashKey[str]] = pytest.StashKey()
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--no-infra", action="store_true", help="Run unit tests without PostgreSQL.")
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    if config.option.no_infra:
+        config.option.markexpr = "unit"
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node: WorkerController) -> None:
+    if node.config.option.markexpr != "unit":
+        node.workerinput[WORKER_INPUT_KEY] = _shared_admin_url(node.config)
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    container = config.stash.get(CONTAINER_KEY, None)
+    if container is not None:
+        container.stop()
+
+
+@pytest.fixture(scope="session")
+async def engine(pytestconfig: pytest.Config) -> AsyncIterator[AsyncEngine]:
+    """Create the schema in a fresh database for this worker."""
+    with temporary_database(pytestconfig) as url:
+        db_engine = create_async_engine(url)
+        try:
+            await _create_schema(db_engine)
+            yield db_engine
+        finally:
+            await db_engine.dispose()
+
+
+async def _create_schema(engine: AsyncEngine) -> None:
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+
+
+@pytest.fixture
+async def database_url(engine: AsyncEngine) -> str:
+    """Return the worker's database URL after clearing data from the previous test."""
+    assert engine.url.database
+    assert engine.url.database.startswith("test_")
+    assert Base.metadata.sorted_tables, "no table reached the metadata"
+
+    tables = ", ".join(engine.dialect.identifier_preparer.format_table(table) for table in Base.metadata.sorted_tables)
+    async with engine.begin() as connection:
+        assert await connection.scalar(select(func.current_database())) == engine.url.database
+        await connection.execute(text(f"TRUNCATE TABLE {tables} RESTART IDENTITY CASCADE"))
+    return _render(engine.url)
+
+
+def resolve_admin_url(config: pytest.Config) -> str:
+    """Take the address from the controller, or find the shared Postgres in a run without workers."""
+    if config.option.no_infra:
+        message = "this run was asked for without the real environment, and this test needs a database"
+        raise RuntimeError(message)
+    worker_input = getattr(config, "workerinput", None)
+    if isinstance(worker_input, dict):
+        admin_url = worker_input.get(WORKER_INPUT_KEY)
+        assert isinstance(admin_url, str), "a worker should be given the address of the shared Postgres"
+        return admin_url
+    return _shared_admin_url(config)
+
+
+@contextmanager
+def temporary_database(config: pytest.Config) -> Generator[str]:
+    """Own a unique database even when other test runs use the same server."""
+    admin = make_url(resolve_admin_url(config))
+    if admin.drivername != "postgresql+psycopg" or admin.query:
+        message = "TEST_DATABASE_URL must use postgresql+psycopg without query parameters."
+        raise ValueError(message)
+    name = f"test_{uuid4().hex}"
+    identifier = sql.Identifier(name)
+    with psycopg.connect(_render(admin.set(drivername="postgresql")), autocommit=True) as connection:
+        connection.execute(sql.SQL("CREATE DATABASE {}").format(identifier))
+        try:
+            yield _render(admin.set(database=name))
+        finally:
+            connection.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(identifier))
+
+
+def _shared_admin_url(config: pytest.Config) -> str:
+    admin_url = config.stash.get(ADMIN_URL_KEY, None)
+    if admin_url is not None:
+        return admin_url
+
+    external_admin_url = os.environ.get(EXTERNAL_ADMIN_URL_VAR)
+    if external_admin_url:
+        config.stash[ADMIN_URL_KEY] = external_admin_url
+        return external_admin_url
+
+    postgres = PostgresContainer(POSTGRES_IMAGE, driver="psycopg")
+    postgres.start()
+    admin_url = _render(make_url(postgres.get_connection_url()).set(database=ADMIN_DB))
+
+    config.stash[CONTAINER_KEY] = postgres
+    config.stash[ADMIN_URL_KEY] = admin_url
+    return admin_url
+
+
+def _render(url: URL) -> str:
+    return url.render_as_string(hide_password=False)
+
+
+async def count_rows(engine: AsyncEngine, table: type[Base]) -> int:
+    """How many rows table holds, whatever state they are in."""
+    async with engine.connect() as connection:
+        return (await connection.execute(select(func.count()).select_from(table))).scalar_one()
+
+
+LOCK_WAITERS: Final = text(
+    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+    " AND pid <> pg_backend_pid() AND cardinality(pg_blocking_pids(pid)) > 0"
+)
+
+
+async def wait_until_a_transaction_waits_on_a_lock(engine: AsyncEngine, *, minimum: int = 1) -> None:
+    """Wait for the requested number of transactions in this database to block."""
+    while True:
+        async with engine.connect() as connection:
+            waiters = (await connection.execute(LOCK_WAITERS)).scalar_one()
+        if waiters >= minimum:
+            return

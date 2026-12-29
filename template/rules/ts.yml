@@ -1,0 +1,6 @@
+id: no-typescript-eval
+language: TypeScript
+severity: error
+message: Parse structured input instead of evaluating code.
+rule:
+  pattern: eval($$$ARGS)

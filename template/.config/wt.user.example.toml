@@ -1,0 +1,51 @@
+[remove]
+delete-branch = true
+
+[switch]
+cd = true
+
+[merge]
+squash = true # Squash commits into one (--no-squash to preserve history)
+commit = true # Commit uncommitted changes first (--no-commit to skip)
+rebase = true # Rebase onto target before merge (--no-rebase to skip)
+remove = true # Remove worktree after merge (--no-remove to keep)
+verify = true # Run hooks (--no-hooks to skip)
+ff = true # Fast-forward merge (--no-ff to create a merge commit instead)
+
+[commit.generation]
+squash-template = """
+<task>Write a commit message for the change in <diff>, which is everything the squash will record. <commits> lists what it folds in.</task>
+
+<format>
+- Subject line under 50 chars
+- For material changes, add a blank line then a body paragraph explaining the change
+- Output only the commit message, no quotes or code blocks
+</format>
+
+<style>
+- Imperative mood: "Add feature" not "Added feature"
+- Match the style of commits being squashed (conventional commits if used)
+- Describe the change, not the intent or benefit
+</style>
+{% if user_guidance %}
+<user-guidance>
+{{ user_guidance }}
+</user-guidance>
+{% endif %}{% if project_guidance %}
+<project-guidance>
+{{ project_guidance }}
+</project-guidance>
+{% endif %}
+<commits branch="{{ branch }}" target="{{ target_branch }}">
+{% for detail in commit_details %}- {{ detail.subject }}
+{% endfor %}</commits>
+
+<diffstat>
+{{ git_diff_stat }}
+</diffstat>
+
+<diff>
+{{ git_diff }}
+</diff>
+
+"""

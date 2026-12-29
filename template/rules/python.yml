@@ -1,0 +1,8 @@
+id: no-python-eval
+language: Python
+severity: error
+message: Parse structured input instead of evaluating code.
+rule:
+  any:
+    - pattern: eval($$$ARGS)
+    - pattern: exec($$$ARGS)

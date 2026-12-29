@@ -1,0 +1,83 @@
+"""Application and server logs."""
+
+import logging
+import sys
+from time import perf_counter
+from traceback import walk_tb
+from typing import TYPE_CHECKING
+
+import structlog
+from asgi_correlation_id import correlation_id
+
+from {{ python_module }}.kernel.env import Env
+
+if TYPE_CHECKING:
+    from starlette.middleware.base import RequestResponseEndpoint
+    from starlette.requests import Request
+    from starlette.responses import Response
+    from structlog.typing import EventDict, ExcInfo, Processor, WrappedLogger
+
+logger = structlog.get_logger()
+
+
+def _request_context(_: WrappedLogger, _method: str, event: EventDict) -> EventDict:
+    if request_id := correlation_id.get():
+        event["request_id"] = request_id
+    if str(event.get("event", "")).startswith("Application callable raised an exception\n"):
+        event.update(event="http.exception", exc_info=True)
+    return event
+
+
+def _exception(exc_info: ExcInfo) -> EventDict:
+    """Keep production tracebacks free of messages, source code and local variables."""
+    return {
+        "type": exc_info[0].__name__,
+        "frames": [
+            {"file": frame.f_code.co_filename, "line": line, "function": frame.f_code.co_name}
+            for frame, line in walk_tb(exc_info[2])
+        ],
+    }
+
+
+def configure_logging(*, level: str, env: Env) -> None:
+    """Use a readable console in development and JSON elsewhere."""
+    processors: list[Processor] = [
+        structlog.processors.add_log_level,
+        structlog.processors.TimeStamper(fmt="iso"),
+        _request_context,
+    ]
+    if env is Env.DEV:
+        colors = sys.stdout.isatty()
+        formatter = (
+            structlog.dev.RichTracebackFormatter(show_locals=False, max_frames=0)
+            if colors
+            else structlog.dev.plain_traceback
+        )
+        processors.append(structlog.dev.ConsoleRenderer(colors=colors, exception_formatter=formatter))
+    else:
+        processors.extend([structlog.processors.ExceptionRenderer(_exception), structlog.processors.JSONRenderer()])
+
+    structlog.configure(processors=processors, wrapper_class=structlog.make_filtering_bound_logger(level))
+    for handler in logging.getLogger("_granian").handlers:
+        handler.setFormatter(
+            structlog.stdlib.ProcessorFormatter(
+                processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, *processors]
+            )
+        )
+
+
+async def log_request(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    """Log completed API calls. Granian reports uncaught exceptions."""
+    started = perf_counter()
+    response = await call_next(request)
+    context = request.scope.get("fastapi", {}).get("effective_route_context")
+    route = getattr(context or request.scope.get("route"), "path", None)
+    if route and route != "/health":
+        logger.info(
+            "http.request",
+            method=request.method,
+            route=route,
+            status=response.status_code,
+            duration_ms=round((perf_counter() - started) * 1000, 2),
+        )
+    return response

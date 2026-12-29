@@ -1,0 +1,26 @@
+
+# <type>(<scope>): <TICKET-ID> <description> (!<request>)
+#
+# <summary: what the change does, in a sentence or two>
+# <reason: what prompted it, where that is not obvious from the change>
+# <outcome: what is different now — behavior, contract, performance>
+#
+# BREAKING CHANGE: <what breaks and what callers must do instead>
+# Decision: <a choice made on purpose shortly>
+# Refs: <TICKET-ID>
+# Co-Authored-By: <name> <email>
+#
+# ----------------------------------------------------------------------
+# subject     one line, precise: what changed, not how. Lowercase, no full stop, ~50 chars
+# type        feat fix refactor perf revert docs test chore ci build
+# scope       the module, or the area of work for changes outside one
+# TICKET-ID   the board key, e.g. SOL-123. It goes twice on purpose: in the subject so `git log`
+#             and the squash message carry it, and in the Refs footer where the specification
+#             puts references. Omit both only when there is no ticket
+# (!request)  the request number, in the host's own notation: (!12) on GitLab, (#12) on GitHub.
+#             It is not known while the branch is being written — it exists only once the request
+#             is open, and reaches the base branch through the squash message
+# body        the details the subject cannot hold. Required for anything non-trivial
+# breaking    also mark the subject: feat(api)!: SOL-123 ...
+# Everything is English: subject, body and footers.
+# Full rules: docs/git-flow.md

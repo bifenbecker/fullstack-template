@@ -1,0 +1,31 @@
+from typing import TYPE_CHECKING
+
+import pytest
+
+from tests.factories import ExampleCreateFactory
+
+if TYPE_CHECKING:
+    from httpx import AsyncClient
+
+    from {{ python_module }}.modules.example.repositories import ExampleRepository
+
+
+@pytest.mark.integration
+async def test_create_persists_and_refreshes_list(client: AsyncClient, example_repository: ExampleRepository) -> None:
+    data = ExampleCreateFactory.build()
+    url = "/api/examples"
+    assert (await client.get(url)).json() == {"items": [], "limit": 20, "offset": 0, "total": 0}
+
+    response = await client.post(url, json=data.model_dump())
+
+    assert response.status_code == 201
+    stored = await example_repository.get(response.json()["id"], use_cache=False)
+    assert stored.value == data.value
+    assert response.json() == {"id": stored.id, "value": data.value}
+    assert (await client.get(url)).json() == {"items": [response.json()], "limit": 20, "offset": 0, "total": 1}
+
+    latest = await client.post(url, json=ExampleCreateFactory.build().model_dump())
+    assert latest.status_code == 201
+    for offset, items in enumerate(([latest.json()], [response.json()], [])):
+        page = await client.get(url, params={"pageSize": 1, "currentPage": offset + 1})
+        assert page.json() == {"items": items, "limit": 1, "offset": offset, "total": 2}

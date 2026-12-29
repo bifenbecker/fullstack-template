@@ -1,0 +1,95 @@
+{% from "env.jinja" import prefix with context -%}
+"""Typed application settings."""
+
+import os
+from pathlib import Path
+from typing import Annotated, Self
+
+import msgspec
+from dotenv import load_dotenv
+from dynaconf import Dynaconf
+from sqlalchemy import URL
+
+from {{ python_module }}.kernel.env import Env
+
+BACKEND_DIR = Path(__file__).resolve().parents[3]
+ROOT = BACKEND_DIR.parents[1]
+type Port = Annotated[int, msgspec.Meta(ge=1, le=65535)]
+
+
+class DatabaseSettings(msgspec.Struct, frozen=True, rename="upper"):
+    """PostgreSQL connection parameters."""
+
+    host: str
+    port: Port
+    user: str
+    password: Annotated[str, msgspec.Meta(min_length=1)]
+    name: str
+
+    @property
+    def url(self) -> str:
+        """Build the driver URL with escaped credentials."""
+        return URL.create(
+            "postgresql+psycopg", self.user, self.password, self.host, self.port, self.name
+        ).render_as_string(hide_password=False)
+
+    def __repr__(self) -> str:
+        return "DatabaseSettings(...)"
+
+    def __rich_repr__(self) -> list[tuple[str, str]]:
+        return [("host", self.host)]
+
+
+class WebSettings(msgspec.Struct, frozen=True, rename="upper"):
+    """Local frontend listener."""
+
+    port: Port
+
+
+class LogSettings(msgspec.Struct, frozen=True, rename="upper"):
+    """Application logging."""
+
+    level: str
+
+
+class CacheSettings(msgspec.Struct, frozen=True, rename="upper"):
+    """Default cache policy."""
+
+    ttl_seconds: Annotated[int, msgspec.Meta(gt=0)]
+
+
+class Settings(msgspec.Struct, frozen=True):
+    """Validated configuration shared by the API and migrations."""
+
+    current_env: Env
+    title: str
+    version: str
+    description: str
+    db: DatabaseSettings
+    log: LogSettings
+    cache: CacheSettings
+    web: WebSettings | None = None
+
+    @classmethod
+    def init(cls) -> Self:
+        """Load the selected environment and validate its settings."""
+        load_dotenv(ROOT / ".env.local")
+        load_dotenv(ROOT / ".env")
+        config = Dynaconf(
+            envvar_prefix="{{ prefix }}",
+            env_switcher="{{ prefix }}_ENV",
+            env=Env.DEV.value,
+            environments=True,
+            settings_files=[str(BACKEND_DIR / "settings.toml")],
+            secrets=str(BACKEND_DIR / ".secrets.toml"),
+        )
+        # A password that looks like a TOML number or boolean is still a string.
+        if password := os.getenv("{{ prefix }}_DB__PASSWORD"):
+            config.db.PASSWORD = password
+        return msgspec.convert(config, type=cls, from_attributes=True)
+
+    def __repr__(self) -> str:
+        return f"Settings(current_env={self.current_env!r})"
+
+    def __rich_repr__(self) -> list[tuple[str, Env]]:
+        return [("current_env", self.current_env)]

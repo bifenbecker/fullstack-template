@@ -1,0 +1,1 @@
+../../.agents/agents/typescript-pro.md

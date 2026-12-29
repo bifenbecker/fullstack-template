@@ -1,0 +1,82 @@
+_min_copier_version: "9.10.0"
+_subdirectory: template
+_preserve_symlinks: true
+_exclude:
+  - .git
+  - .serena/*
+  - "!.serena/project.yml"
+  - .codegraph
+  - .venv
+  - node_modules
+  - __pycache__
+  - "*:Zone.Identifier"
+  - .pytest_cache
+  - .ruff_cache
+  - .hypothesis
+  - .import_linter_cache
+  - .cache
+  - .tmp
+  - .mypy_cache
+  - .coverage
+  - dist
+  - coverage
+  - playwright-report
+  - test-results
+  - mutants
+  - .env
+  - .secrets*.toml
+  - settings.local.toml
+  - .mise.local.toml
+  - mise.local.toml
+  - "{% if platform == 'gitlab' %}/.github{% endif %}"
+  - "{% if platform == 'github' %}/.gitlab{% endif %}"
+  - "{% if platform == 'github' %}/.gitlab-ci.yml{% endif %}"
+
+project_name:
+  type: str
+  help: Project name
+  default: "{{ _folder_name }}"
+  validator: >-
+    {%- from "env.jinja" import prefix with context -%}
+    {%- if not project_name.strip() or project_name.splitlines() | length != 1 -%}
+    Enter a single-line name.
+    {%- elif not prefix or prefix[0].isdigit() -%}
+    The normalized environment prefix must start with a letter (A-Z).
+    {%- elif prefix == 'VITE' or prefix.startswith('VITE_') -%}
+    Choose a name that does not generate VITE_ variables exposed to the browser.
+    {%- endif -%}
+python_module:
+  type: str
+  when: false
+  default: >-
+    {%- set name = project_name | lower | regex_replace('[^a-z0-9]+', '_') | trim('_') -%}
+    {%- set reserved = 'and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield alembic sqlalchemy fastapi pytest tests migrations src uv'.split() -%}
+    {{ 'app' if not name else 'project_' ~ name if name[0].isdigit() or name in reserved else name }}
+project_description:
+  type: str
+  help: What does the project do?
+  default: Full-stack application
+project_concept:
+  type: str
+  help: Who uses it and why?
+  default: A web interface and an API backed by PostgreSQL.
+repository_url:
+  type: str
+  help: HTTPS repository URL without credentials (github.com or blank for GitHub, other hosts for GitLab)
+  default: ""
+  validator: >-
+    {% if repository_url and not (repository_url | regex_search('\Ahttps://[a-zA-Z0-9][a-zA-Z0-9.-]*(?::[0-9]+)?(?:/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*){2,}/?\Z')) %}Use https://host/owner/repo without credentials, query or fragment.{% endif %}
+platform:
+  type: str
+  when: false
+  default: "{{ 'github' if not repository_url or repository_url.split('/')[2].split(':')[0].lower() == 'github.com' else 'gitlab' }}"
+board_kind:
+  type: str
+  help: Which task board does the project use?
+  choices:
+    No board: none
+    GitHub Projects: github
+    GitLab: gitlab
+    Jira: jira
+    Linear: linear
+  default: none

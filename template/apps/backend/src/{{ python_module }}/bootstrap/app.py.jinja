@@ -1,0 +1,40 @@
+"""ASGI application factory."""
+
+from asgi_correlation_id import CorrelationIdMiddleware
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app_errors.fastapi import install_problem_details
+from {{ python_module }}.bootstrap.container import AppContainer
+from {{ python_module }}.bootstrap.logging import log_request
+from {{ python_module }}.modules.example import routers as example
+
+
+def create_app(container: AppContainer | None = None) -> FastAPI:
+    """Create the API for this process and wire its module-level controllers."""
+    container = container or AppContainer()
+    settings = container.settings()
+
+    app = FastAPI(title=settings.title, version=settings.version, description=settings.description)
+    app.state.container = container
+    container.alchemy().init_app(app)
+    install_problem_details(app)
+
+    app.middleware("http")(log_request)
+    app.add_middleware(CorrelationIdMiddleware)
+    if settings.current_env == "dev" and settings.web:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=[f"http://127.0.0.1:{settings.web.port}"],
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        )
+
+    app.include_router(example.router, prefix="/api")
+
+    @app.get("/health", operation_id="health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    container.example().wire()
+    return app

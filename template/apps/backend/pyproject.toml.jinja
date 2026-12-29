@@ -1,0 +1,394 @@
+[project]
+name = "{{ python_module | replace('_', '-') }}"
+version = "0.0.0"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+  "app-errors",
+  "advanced-alchemy[dogpile]>=1.12.0",
+  "aiocache>=0.12.3",
+  "alembic>=1.20.1",
+  "asgi-correlation-id>=5.0.1",
+  "dependency-injector>=4.49.1",
+  "dynaconf>=3.3.5",
+  "email-validator>=2.4.0",
+  "fastapi>=0.168.3",
+  "granian>=2.8.10",
+  "msgspec>=0.23.0",
+  "phonenumbers>=9.0.45",
+  "psycopg[binary]>=3.3.10",
+  "pydantic>=2.14.4",
+  "python-dotenv>=1.2.4",
+  "rich>=15.0.0",
+  "sqlalchemy[asyncio]>=2.1.10",
+  "structlog>=26.1.0",
+  "tenacity>=9.2.1",
+]
+
+[project.optional-dependencies]
+auth = ["authlib>=1.9.12", "pwdlib[argon2]>=0.4.2"]
+rbac = ["pycasbin>=2.8.0"]
+ratelimit = ["throttled-py>=3.5.0"]
+redis = ["redis>=8.2.1", "idemptx>=0.6.0"]
+scheduler = ["apscheduler>=3.11.3"]
+storage = ["obstore>=0.12.1"]
+admin = ["sqladmin>=0.34.0"]
+observability = ["opentelemetry-api>=1.46.2", "opentelemetry-sdk>=1.46.2"]
+codegen = ["datamodel-code-generator>=0.114.0", "openapi-python-client>=0.30.0"]
+
+[build-system]
+requires = ["uv_build~=0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+test = [
+  "httpx>=0.28.1",
+  "hypothesis>=6.177.1",
+  "mutmut>=3.10.0",
+  "polyfactory>=3.5.0",
+  "pytest>=9.2.0",
+  "pytest-asyncio>=1.5.0",
+  "pytest-cov>=7.1.0",
+  "pytest-httpx>=0.36.2",
+  "pytest-randomly>=5.1.0",
+  "pytest-xdist>=3.9.0",
+  "schemathesis>=4.36.4",
+  "testcontainers[postgres,redis]>=4.15.0",
+  "time-machine>=3.6.0",
+]
+dev = [
+  "alembic-squawk>=0.2.1",
+  "bandit>=1.9.4",
+  "complexipy>=9.0.0",
+  "deptry>=0.25.1",
+  "granian[reload]>=2.8.10",
+  "import-linter>=2.18",
+  "pyright>=1.1.414",
+  "radon>=6.0.1",
+  "ruff>=0.17.8",
+  "sqlfluff>=4.6.1",
+  "squawk-cli>=2.75.0",
+  "ty>=1.5.0",
+  "vulture>=2.16",
+]
+
+[tool.uv]
+exclude-newer = "7 days"
+default-groups = ["dev", "test"]
+
+[tool.uv.sources]
+app-errors = { path = "../../packages/app-errors", editable = true }
+
+[tool.uv.build-backend]
+module-name = "{{ python_module }}"
+
+[tool.fastapi]
+entrypoint = "main:app"
+
+[tool.ruff]
+target-version = "py314"
+cache-dir = ".tmp/ruff-cache"
+line-length = 120
+extend-exclude = [".tmp", "mutants"]
+
+[tool.ruff.lint]
+preview = true
+explicit-preview-rules = true
+select = [
+  "A",
+  "ANN",
+  "ARG",
+  "ASYNC",
+  "ASYNC119",
+  "B",
+  "B909",
+  "BLE",
+  "C4",
+  "C90",
+  "COM818",
+  "D",
+  "DOC102",
+  "DOC201",
+  "DOC202",
+  "DOC402",
+  "DOC403",
+  "DOC501",
+  "DOC502",
+  "DTZ",
+  "E",
+  "EM",
+  "ERA",
+  "F",
+  "FA",
+  "FAST",
+  "FBT",
+  "FLY",
+  "FURB",
+  "G",
+  "I",
+  "ICN",
+  "INP",
+  "ISC",
+  "LOG",
+  "N",
+  "PERF",
+  "PGH",
+  "PIE",
+  "PL",
+  "PLE1141",
+  "PLR0914",
+  "PLR0916",
+  "PLR1702",
+  "PT",
+  "PTH",
+  "PYI",
+  "Q004",
+  "RET",
+  "RSE",
+  "RUF",
+  "RUF027",
+  "RUF052",
+  "RUF066",
+  "RUF067",
+  "RUF073",
+  "RUF074",
+  "RUF075",
+  "RUF077",
+  "S",
+  "SIM",
+  "SLF",
+  "SLOT",
+  "T10",
+  "T20",
+  "TC",
+  "TD",
+  "TID",
+  "TRY",
+  "UP",
+  "W",
+  "YTT",
+]
+ignore = [
+  "W191",
+  "E101",
+  "E111",
+  "E114",
+  "E117",
+  "D206",
+  "D300",
+  "ISC001",
+  "ISC002",
+  "D105",
+  "D107",
+  "TD002",
+  "TD003",
+]
+unfixable = ["F401"]
+
+[tool.ruff.lint.pydoclint]
+ignore-one-line-docstrings = true
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+known-first-party = ["{{ python_module }}", "app_errors"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 6
+
+[tool.ruff.lint.pylint]
+max-args = 8
+max-bool-expr = 4
+max-locals = 10
+max-nested-blocks = 2
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = [
+  "fastapi.Depends",
+  "fastapi.Query",
+  "fastapi.Path",
+  "fastapi.Body",
+  "fastapi.Header",
+  "fastapi.Cookie",
+  "fastapi.Form",
+  "fastapi.File",
+  "fastapi.Security",
+  "dependency_injector.wiring.Provide",
+  "dependency_injector.wiring.Provided",
+]
+
+[tool.ruff.lint.flake8-type-checking]
+runtime-evaluated-base-classes = [
+  "msgspec.Struct",
+  "pydantic.BaseModel",
+  "sqlalchemy.orm.DeclarativeBase",
+  "{{ python_module }}.kernel.database.Base",
+]
+runtime-evaluated-decorators = [
+  "dataclasses.dataclass",
+  "dependency_injector.wiring.inject",
+  "fastapi.APIRouter.get",
+  "fastapi.APIRouter.post",
+  "fastapi.APIRouter.put",
+  "fastapi.APIRouter.patch",
+  "fastapi.APIRouter.delete",
+  "fastapi.FastAPI.get",
+  "fastapi.FastAPI.post",
+  "fastapi.FastAPI.put",
+  "fastapi.FastAPI.patch",
+  "fastapi.FastAPI.delete",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+  "S101",
+  "S105",
+  "S106",
+  "S107",
+  "D1",
+  "PLR2004",
+  "PLR0913",
+  "ANN",
+  "SLF",
+  "ARG",
+  "INP001",
+  "FBT",
+  "RUF001",
+]
+"migrations/**" = ["D1", "D415", "INP001", "I001", "ANN", "ERA001", "E501", "F401", "TC003"]
+
+[tool.complexipy]
+cache-dir = ".tmp/complexipy-cache"
+max-complexity-allowed = 8
+
+[tool.importlinter]
+root_package = "{{ python_module }}"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Application dependencies point toward the kernel"
+type = "layers"
+containers = ["{{ python_module }}"]
+layers = ["bootstrap", "modules", "kernel"]
+
+[[tool.importlinter.contracts]]
+name = "Vertical layers inside every feature module"
+type = "layers"
+containers = ["{{ python_module }}.modules.*"]
+layers = [
+  "(routers)",
+  "(container)",
+  "(services)",
+  "(schemas)",
+  "(repositories)",
+  "(models)",
+  "(exceptions) | (constants)",
+]
+
+[[tool.importlinter.contracts]]
+name = "No circular imports between feature modules"
+type = "acyclic_siblings"
+ancestors = ["{{ python_module }}.modules"]
+
+[[tool.importlinter.contracts]]
+name = "Other features use the public API of example"
+type = "protected"
+protected_modules = ["{{ python_module }}.modules.example.*"]
+allowed_importers = ["{{ python_module }}.modules.example", "{{ python_module }}.bootstrap"]
+
+[[tool.importlinter.contracts]]
+name = "Private modules stay inside their parent package"
+type = "private_modules"
+
+[tool.deptry]
+known_first_party = ["{{ python_module }}"]
+extend_exclude = ["^mutants/"]
+
+[tool.deptry.per_rule_ignores]
+DEP002 = [
+  "email-validator",
+  "granian",
+  "phonenumbers",
+  "psycopg",
+  "rich",
+  "tenacity",
+  "authlib",
+  "pwdlib",
+  "pycasbin",
+  "throttled-py",
+  "redis",
+  "idemptx",
+  "apscheduler",
+  "obstore",
+  "sqladmin",
+  "opentelemetry-api",
+  "opentelemetry-sdk",
+  "datamodel-code-generator",
+  "openapi-python-client",
+]
+
+[tool.pyright]
+include = ["main.py", "src", "migrations", "tests"]
+extraPaths = ["src", "."]
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest]
+strict = true
+filterwarnings = [
+  'ignore:The declarative_mixin decorator was used only by:sqlalchemy.exc.SADeprecationWarning:advanced_alchemy\.mixins\.',
+]
+pythonpath = ["."]
+cache_dir = ".tmp/pytest-cache"
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+addopts = ["--import-mode=importlib", "-ra", "-n=2"]
+markers = [
+  "unit: no database required",
+  "integration: against an isolated PostgreSQL database",
+  "e2e: a full request through the running service",
+]
+
+[tool.coverage.run]
+source = ["{{ python_module }}"]
+branch = true
+data_file = ".tmp/coverage/.coverage"
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+skip_empty = true
+precision = 1
+sort = "-Cover"
+exclude_also = [
+    'if TYPE_CHECKING:',
+    'assert_never\(',
+    '@(abc\.)?abstractmethod',
+    'class .*\bProtocol\b.*:',
+    '^\s*\.\.\.$',
+]
+
+[tool.coverage.html]
+directory = ".tmp/coverage/html"
+show_contexts = true
+skip_empty = true
+
+[tool.coverage.xml]
+output = ".tmp/coverage/coverage.xml"
+
+[tool.sqlfluff.core]
+dialect = "postgres"
+templater = "raw"
+rules = "structure,ambiguous"
+large_file_skip_byte_limit = 0
+
+[tool.mutmut]
+source_paths = ["src/"]
+mutate_only_covered_lines = true
+pytest_add_cli_args = ["-o", "addopts=", "-p", "no:xdist"]
+pytest_add_cli_args_test_selection = ["tests/unit"]

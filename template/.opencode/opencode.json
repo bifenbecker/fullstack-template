@@ -1,0 +1,107 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    { "action": "edit", "resource": "docs/*", "effect": "ask" }
+  ],
+  "agents": {
+    "backend-architect": {
+      "description": "Design backend services and API boundaries.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/backend-architect.md}"
+    },
+    "backend-security-coder": {
+      "description": "Implement and review backend security.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/backend-security-coder.md}"
+    },
+    "code-simplifier": {
+      "description": "Simplify changed code while preserving behavior.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/code-simplifier.md}"
+    },
+    "comment-sicko": {
+      "description": "Identify redundant comments and workarounds.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/comment-sicko.md}"
+    },
+    "database-architect": {
+      "description": "Design schemas and data models.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/database-architect.md}"
+    },
+    "database-optimizer": {
+      "description": "Investigate database performance and indexing.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/database-optimizer.md}"
+    },
+    "design-system-architect": {
+      "description": "Design tokens, themes and component libraries.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/design-system-architect.md}"
+    },
+    "frontend-developer": {
+      "description": "Implement React components and client behavior.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/frontend-developer.md}"
+    },
+    "frontend-security-coder": {
+      "description": "Implement and review client-side security.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/frontend-security-coder.md}"
+    },
+    "python-pro": {
+      "description": "Implement and review Python code.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/python-pro.md}"
+    },
+    "sql-pro": {
+      "description": "Write and review SQL queries.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/sql-pro.md}"
+    },
+    "typescript-pro": {
+      "description": "Implement TypeScript logic and type-safe interfaces.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/typescript-pro.md}"
+    },
+    "ui-designer": {
+      "description": "Design layouts and UI components.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/ui-designer.md}"
+    },
+    "ui-ux-designer": {
+      "description": "Design user flows and interactions.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/ui-ux-designer.md}"
+    },
+    "nih-auditor": {
+      "description": "Find existing solutions for custom code in a supplied diff.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/nih-auditor.md}",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "read", "resource": "*", "effect": "allow" },
+        { "action": "read", "resource": "*.env", "effect": "deny" },
+        { "action": "read", "resource": "*.env.*", "effect": "deny" },
+        { "action": "read", "resource": "*.secrets*.toml", "effect": "deny" },
+        { "action": "glob", "resource": "*", "effect": "allow" },
+        { "action": "grep", "resource": "*", "effect": "allow" },
+        { "action": "webfetch", "resource": "*", "effect": "ask" }
+      ]
+    },
+    "diff-classificator": {
+      "description": "Assess the supplied diff's risk and advise whether to use auto-merge.",
+      "mode": "subagent",
+      "system": "{file:../.agents/agents/diff-classificator.md}",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "read", "resource": "*", "effect": "allow" },
+        { "action": "read", "resource": "*.env", "effect": "deny" },
+        { "action": "read", "resource": "*.env.*", "effect": "deny" },
+        { "action": "read", "resource": "*.secrets*.toml", "effect": "deny" },
+        { "action": "glob", "resource": "*", "effect": "allow" },
+        { "action": "grep", "resource": "*", "effect": "allow" }
+      ]
+    }
+  }
+}

@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.py merge=weave
+*.ts merge=weave
+*.tsx merge=weave
+apps/frontend/src/shared/api/generated/** merge=text

@@ -1,0 +1,42 @@
+"""Create and list examples."""
+
+from typing import Annotated
+
+from advanced_alchemy.extensions.fastapi import AdvancedAlchemy
+from advanced_alchemy.filters import FilterTypes, OrderBy
+from advanced_alchemy.service import OffsetPagination
+from dependency_injector.wiring import Closing, Provide, inject
+from fastapi import APIRouter, Depends
+
+from {{ python_module }}.modules.example.container import ExampleContainer
+from {{ python_module }}.modules.example.schemas import ExampleCreate, ExampleResponse
+from {{ python_module }}.modules.example.services import ExampleService
+
+router = APIRouter(prefix="/examples", tags=["examples"])
+
+
+@router.get("", operation_id="listExamples")
+@inject
+async def list_examples(
+    examples: Annotated[ExampleService, Depends(Closing[Provide[ExampleContainer.example_service]])],
+    filters: Annotated[
+        list[FilterTypes],
+        Depends(AdvancedAlchemy.provide_filters({"pagination_type": "limit_offset", "pagination_size": 20})),
+    ],
+) -> OffsetPagination[ExampleResponse]:
+    """List stored examples, newest first."""
+    rows, total = await examples.get_many_and_count(
+        *filters, OrderBy("id", "desc"), auto_expunge=True, count_with_window_function=False
+    )
+    return examples.to_schema(rows, total=total, filters=filters, schema_type=ExampleResponse)
+
+
+@router.post("", operation_id="createExample", status_code=201)
+@inject
+async def create_example(
+    data: ExampleCreate,
+    examples: Annotated[ExampleService, Depends(Closing[Provide[ExampleContainer.example_service]])],
+) -> ExampleResponse:
+    """Store one validated example."""
+    example = await examples.create_example(data.value)
+    return examples.to_schema(example, schema_type=ExampleResponse)

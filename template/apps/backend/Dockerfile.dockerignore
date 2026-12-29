@@ -1,0 +1,15 @@
+*
+!apps/backend/src/
+!apps/backend/migrations/
+!apps/backend/alembic.ini
+!apps/backend/main.py
+!apps/backend/settings.toml
+!apps/backend/pyproject.toml
+!apps/backend/uv.lock
+!packages/*/pyproject.toml
+!packages/*/src/
+**/__pycache__/
+**/*.py[co]
+**/.env*
+**/.secrets*.toml
+**/settings.local.toml

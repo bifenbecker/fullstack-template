@@ -1,0 +1,76 @@
+default_stages = ["pre-commit"]
+default_install_hook_types = ["pre-commit", "commit-msg", "pre-push"]
+
+[[repos]]
+repo = "builtin"
+hooks = [
+  { id = "check-case-conflict" },
+  { id = "check-added-large-files", args = ["--enforce-all"], exclude = '^\.agents/skills/(ui-ux-pro-max/data/(google-fonts\.csv|phosphor-icons-upstream\.json)|unslop/references/refs/beacon-engraving\.webp)$' },
+  { id = "check-symlinks" },
+  { id = "destroyed-symlinks" },
+  { id = "check-executables-have-shebangs" },
+  { id = "check-merge-conflict", args = ["--assume-in-merge"] },
+  { id = "detect-private-key" },
+  { id = "fix-byte-order-marker" },
+  { id = "mixed-line-ending" },
+  { id = "trailing-whitespace", exclude = '^\.agents/skills/(accessibility|best-practices|core-web-vitals|design|performance|react-best-practices|statechart|ui-styling|ui-ux-pro-max)/' },
+  { id = "end-of-file-fixer", exclude = '^\.agents/skills/(accessibility|best-practices|core-web-vitals|design|performance|react-best-practices|statechart|ui-styling|ui-ux-pro-max)/' },
+  { id = "check-toml" },
+  { id = "check-yaml", args = ["--disallow-unknown-tags"] },
+  { id = "check-vcs-permalinks" },
+]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "ast"
+name = "Check unsafe code patterns"
+language = "system"
+entry = "ast-grep scan"
+files = '\.(py|tsx?)$'
+exclude = '^apps/frontend/src/shared/api/generated/'
+
+[[repos.hooks]]
+id = "lychee"
+name = "Check local links"
+language = "system"
+entry = "lychee --offline --no-progress --root-dir apps/frontend --"
+files = '\.(md|mdx|markdown|txt|xml|css|html?)$'
+
+[[repos.hooks]]
+id = "secrets"
+name = "Scan staged changes"
+language = "system"
+entry = "gitleaks git --staged --redact --no-banner"
+pass_filenames = false
+
+[[repos.hooks]]
+id = "spelling"
+name = "Check spelling"
+language = "system"
+entry = "typos --force-exclude --"
+
+[[repos.hooks]]
+id = "commit"
+name = "Check Conventional Commit in English"
+language = "system"
+shell = "bash"
+entry = '''
+if LC_ALL=C grep -Ev '^#' "$1" | LC_ALL=C grep -q '[^[:print:][:space:]]'; then
+  echo "Use English ASCII text for commit messages." >&2
+  exit 1
+fi
+mise run commit-lint -- --edit "$1"
+'''
+stages = ["commit-msg"]
+
+[[repos.hooks]]
+id = "check-repo"
+name = "Check repository configuration and links"
+language = "system"
+entry = "mise run docker-lint ::: ci-lint ::: links --offline"
+files = '(^\.git(hub|lab)/|^\.gitlab-ci|^compose\.|Dockerfile$|\.md$)'
+exclude = '^apps/[^/]+/CHANGELOG\.md$'
+pass_filenames = false
+stages = ["pre-push"]

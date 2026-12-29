@@ -1,0 +1,53 @@
+from typing import TYPE_CHECKING
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.engine import make_url
+
+from {{ python_module }}.bootstrap.app import create_app
+from {{ python_module }}.bootstrap.container import AppContainer
+from {{ python_module }}.kernel.env import Env
+from {{ python_module }}.kernel.settings import CacheSettings, DatabaseSettings, LogSettings, Settings
+from {{ python_module }}.modules.example.repositories import ExampleRepository
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Iterator
+
+
+@pytest.fixture
+def container(database_url: str) -> Iterator[AppContainer]:
+    container = AppContainer()
+    url = make_url(database_url)
+    assert url.host
+    assert url.username
+    assert url.database
+    settings = Settings(
+        current_env=Env.TESTING,
+        title="Test API",
+        version="0.0.0",
+        description="",
+        log=LogSettings(level="WARNING"),
+        cache=CacheSettings(ttl_seconds=60),
+        db=DatabaseSettings(url.host, url.port or 5432, url.username, url.password or "", url.database),
+    )
+    with container.settings.override(settings):
+        try:
+            yield container
+        finally:
+            container.example().unwire()
+
+
+@pytest.fixture
+async def client(container: AppContainer) -> AsyncIterator[AsyncClient]:
+    app = create_app(container)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        yield client
+
+
+@pytest.fixture
+async def example_repository(container: AppContainer) -> AsyncIterator[ExampleRepository]:
+    async with container.alchemy().with_async_session() as session:
+        yield ExampleRepository(session=session)

@@ -1,0 +1,43 @@
+name: CD
+on:
+  push:
+    tags: ["backend/v*", "frontend/v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    if: github.ref_type == 'tag' && !github.event.deleted
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - id: release
+        run: |
+          [[ "$RELEASE_TAG" =~ ^(backend|frontend)/v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          echo "app=${RELEASE_TAG%/v*}" >> "$GITHUB_OUTPUT"
+          echo "version=${RELEASE_TAG#*/v}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ghcr.io/${{ github.repository }}/${{ steps.release.outputs.app }}
+          tags: type=raw,value=${{ steps.release.outputs.version }}
+          flavor: latest=true
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: apps/${{ steps.release.outputs.app }}/Dockerfile
+          cache-from: type=gha,scope=${{ steps.release.outputs.app }}
+          cache-to: type=gha,mode=max,scope=${{ steps.release.outputs.app }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          push: true

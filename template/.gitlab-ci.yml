@@ -1,0 +1,195 @@
+stages: [ci, test, build, review, release]
+
+variables:
+    GIT_DEPTH: "0"
+    MISE_DATA_DIR: "$CI_PROJECT_DIR/.tmp/mise"
+    COMPOSE_PROJECT_NAME: "ci-$CI_JOB_ID"
+    FORGE_PLATFORM: gitlab
+    GITLAB_HOST: "$CI_SERVER_HOST"
+
+default:
+    cache:
+        key:
+            files: [mise.lock, apps/frontend/package-lock.json]
+        paths: [.tmp/mise/, .tmp/uv/, .tmp/npm/]
+    before_script:
+        - &install_tools mise install --monorepo --locked
+        - sed "s/_DB__PASSWORD=$/_DB__PASSWORD=$(openssl rand -hex 24)/" .env.example > .env
+
+.automation:
+    variables:
+        BOT_NAME: automation-bot
+        GITLAB_TOKEN: "$AUTOMATION_TOKEN"
+    before_script:
+        - *install_tools
+        - git config user.name "$BOT_NAME"
+        - git config user.email "$BOT_NAME@$CI_SERVER_HOST"
+        - git remote set-url origin "$CI_PROJECT_URL.git"
+        - git config "credential.$CI_PROJECT_URL.git.helper" '!glab auth git-credential'
+        - git config push.autoSetupRemote true
+
+.review:
+    extends: .automation
+    variables:
+        BOT_NAME: review-bot
+        GITLAB_TOKEN: "$REVIEW_TOKEN"
+
+commits:
+    stage: ci
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    script:
+        - mise run commit-lint -- --from "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --to "${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}"
+
+checks:
+    stage: ci
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+        - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE != "schedule"'
+    script:
+        - mise run install
+        - mise run check
+        - mise run security
+        - mise run openapi-lint
+        - mise run links -- --offline
+
+request-check:
+    stage: ci
+    environment:
+        name: automation/request-check
+        action: verify
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $GITLAB_USER_LOGIN != "dependabot"'
+    script:
+        - mise run request-check
+
+tests:
+    extends: checks
+    stage: test
+    artifacts:
+        when: always
+        paths:
+            - apps/backend/.tmp/coverage/html/
+            - apps/backend/.tmp/coverage/coverage.xml
+            - apps/frontend/.tmp/coverage/vitest/
+        reports:
+            coverage_report:
+                coverage_format: cobertura
+                path: apps/*/.tmp/coverage/**/*coverage.xml
+    script:
+        - mise run install
+        - mise run test-coverage
+
+build:
+    extends: checks
+    stage: build
+    parallel:
+        matrix:
+            - APP: [backend, frontend]
+    script:
+        - mise run "//apps/$APP:docker-build"
+
+ai-review:
+    extends: .review
+    environment:
+        name: automation/review
+        action: verify
+    stage: review
+    resource_group: ai-review-$CI_MERGE_REQUEST_IID
+    timeout: 30m
+    rules:
+        - if: >-
+              $CI_PIPELINE_SOURCE == "merge_request_event" &&
+              $CI_MERGE_REQUEST_SOURCE_PROJECT_ID == $CI_PROJECT_ID && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" &&
+              $CI_MERGE_REQUEST_DRAFT != "true" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME !~ /^(release|dependabot)\//
+    script:
+        - test -n "$REVIEW_TOKEN" && test -n "$LLM_API_KEY" || { echo "AI review skipped (missing credentials)"; exit 0; }
+        - git switch -C "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" "${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-$CI_COMMIT_SHA}"
+        - mise run install
+        - |
+            agent=$(mise config get --file mise.toml _.agent.default)
+            package=$(mise config get --file mise.toml "_.agent.$agent.package")
+            mise exec -- npm install --global --prefix "$PWD/.tmp/agent" --allow-scripts="${package%@*}" "$package"
+            export "$(mise config get --file mise.toml "_.agent.$agent.key_env")=$LLM_API_KEY"
+            PATH="$PWD/.tmp/agent/bin:$PATH" mise run review-loop
+
+nightly:
+    stage: test
+    artifacts:
+        when: always
+        paths: [apps/backend/.tmp/mutation/]
+    resource_group: nightly
+    variables:
+        PLAYWRIGHT_BASE_URL: http://127.0.0.1:5173
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    script:
+        - mise run install
+        - mise run migrate
+        - docker compose up -d --build --wait backend frontend
+        - curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:8000/health
+        - mise -C apps/frontend exec -- playwright install --with-deps chromium webkit
+        - mise run //apps/frontend:e2e
+        - mise run //apps/frontend:bombadil
+        - mise run //apps/backend:api-fuzz
+        - mise run //apps/backend:mutation
+        - mise run links
+        - mise run security
+    after_script:
+        - docker compose --profile '*' down -v
+
+.release:
+    extends: .automation
+    environment:
+        name: automation/release
+        action: prepare
+    stage: release
+    rules:
+        - if: '$CI_COMMIT_BRANCH == "main" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE != "schedule"'
+          when: manual
+          allow_failure: true
+    script:
+        - mise run release "$APP" "${VERSION:-}"
+
+release:backend:
+    extends: .release
+    variables: {APP: backend}
+
+release:frontend:
+    extends: .release
+    variables: {APP: frontend}
+
+release-publish:
+    extends: .release
+    rules:
+        - if: >-
+              $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main" &&
+              $CI_COMMIT_REF_PROTECTED == "true" && $CI_COMMIT_BEFORE_SHA !~ /^0{40}$/
+          changes:
+              - apps/backend/CHANGELOG.md
+              - apps/frontend/CHANGELOG.md
+    script:
+        - |
+          for app in backend frontend; do
+              changed=$(git diff --name-only --diff-filter=AM "$CI_COMMIT_BEFORE_SHA" "$CI_COMMIT_SHA" -- "apps/$app/CHANGELOG.md")
+              if [ -n "$changed" ]; then mise run release-publish "$app"; fi
+          done
+
+publish:
+    stage: release
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG =~ /^(backend|frontend)\/v\d+\.\d+\.\d+$/ && $CI_COMMIT_REF_PROTECTED == "true"'
+    before_script:
+        - app=${CI_COMMIT_TAG%/v*}
+        - version=${CI_COMMIT_TAG#*/v}
+        - image="$CI_REGISTRY_IMAGE/$app"
+        - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    script:
+        - |
+          docker build -f "apps/$app/Dockerfile" -t "$image:$version" \
+              --label "org.opencontainers.image.version=$version" \
+              --label "org.opencontainers.image.revision=$CI_COMMIT_SHA" \
+              --label "org.opencontainers.image.source=$CI_PROJECT_URL" .
+        - docker push "$image:$version"
+        - docker tag "$image:$version" "$image:latest"
+        - docker push "$image:latest"

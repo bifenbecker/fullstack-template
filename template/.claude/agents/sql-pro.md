@@ -1,0 +1,1 @@
+../../.agents/agents/sql-pro.md

@@ -1,0 +1,378 @@
+min_version = "2026.12.18"
+monorepo_root = true
+redactions = ["*PASSWORD*", "*SECRET*", "*TOKEN*", "*KEY", "*DATABASE_URL"]
+
+[monorepo]
+config_roots = ["apps/*"]
+lockfile = true
+
+[_.worktree]
+services = ["web", "api", "db"]
+
+[_.git]
+default_branch = "main"
+branch_pattern = '^(feat|fix|docs|test|refactor|perf|ci|build|chore|style|revert)/[a-z0-9][a-z0-9._/-]*$'
+
+[_.release]
+branch = "main"
+
+[_.request]
+max_diff_lines = 600
+
+[_.checks]
+edited_types = ["py", "sql", "js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "css", "html"]
+
+[_.agent]
+default = "opencode"
+
+[_.agent.opencode]
+command = ["opencode", "--standalone", "run"]
+package = "@opencode/cli@2.6.6"
+key_env = "OPENAI_API_KEY"
+model = ""
+
+[_.agent.codex]
+command = ["codex", "exec", "--ephemeral"]
+package = "@openai/codex@0.170.0"
+key_env = "CODEX_API_KEY"
+model = ""
+
+[_.agent.claude]
+command = ["claude", "-p", "--no-session-persistence"]
+package = "@anthropic-ai/claude-code@2.1.327"
+key_env = "ANTHROPIC_API_KEY"
+model = ""
+
+[_.review]
+language = "en"
+model = ""
+effort = ""
+run = ["npx", "--yes", "--prefer-offline", "@alibaba-group/open-code-review@1.14.16", "delegate", "rule"]
+max_parallel_reviewers = 4
+loop_max_iterations = 3
+max_inline_comments = 5
+
+[_.agent.hooks]
+exclude = [".worktrees/", ".venv/", "node_modules/", "dist/", "__pycache__/", ".tmp/", "apps/frontend/src/shared/api/generated/*"]
+rules = [
+  "docs/* Get the author's approval before editing documentation. Do not ask again for an approved change.",
+  "apps/backend/tests/* Read: docs/testing.md docs/styleguide/python.md.",
+  "apps/backend/* Read: docs/architecture/README.md docs/styleguide/python.md.",
+  "apps/frontend/* Read: docs/testing.md docs/styleguide/typescript.md.",
+  "packages/* Read: docs/styleguide/README.md.",
+]
+
+[env]
+_.file = [".env", ".env.local"]
+{% raw -%}
+UV_CACHE_DIR = "{{config_root}}/.tmp/uv"
+UV_PYTHON_PREFERENCE = "only-system"
+npm_config_cache = "{{config_root}}/.tmp/npm"
+PLAYWRIGHT_BROWSERS_PATH = "{{config_root}}/.tmp/playwright"
+{% endraw -%}
+
+[tools]
+npm = "12.2.3"
+node = "26"
+python = "3.14"
+uv = "0.14.0"
+prek = "0.6.2"
+worktrunk = "0.85.1"
+"github:Ataraxy-Labs/weave" = { version = "0.7.1", matching = "weave-driver", bin = "weave-driver" }
+git-cliff = "2.14.2"
+jq = "1.8.2"
+{% if platform == "github" -%}
+actionlint = "1.7.12"
+{% endif -%}
+{% if platform == "github" or board_kind == "github" -%}
+gh = "2.108.0"
+{% endif -%}
+{% if platform == "gitlab" or board_kind == "gitlab" -%}
+glab = "1.141.0"
+{% endif -%}
+gitleaks = "8.30.1"
+typos = "1.53.0"
+ast-grep = "0.51.4"
+hadolint = "2.17.0"
+osv-scanner = "2.8.1"
+lychee = "0.24.2"
+
+[tools."http:forge"]
+version = "0.3.0"
+url = "https://github.com/bifenbecker/forge-cli/archive/8d518b5cad71490f2cd103f615fded25ea2f7f11.tar.gz"
+checksum = "sha256:35272699f45c043ac7f953853635f4534f0d51dafa4e6c1c551c86720e142491"
+strip_components = 1
+bin_path = "bin"
+postinstall = 'chmod +x "$MISE_TOOL_INSTALL_PATH/bin/forge"'
+
+{% if board_kind != "none" -%}
+[tools."http:board"]
+version = "0.2.1"
+url = "https://github.com/bifenbecker/board-cli/archive/0a171c723eb49bf4bc2fbc67f7fc0f994bb00224.tar.gz"
+checksum = "sha256:8ac4b4bc0620fabc41bf06f304a01a611e155d3a507417b8647501431fe9feea"
+strip_components = 1
+bin_path = "bin"
+
+[tasks.board-init]
+description = "Read the {{ board_kind }} board and write workflow.toml"
+tags = ["setup", "workflow"]
+usage = '''
+arg "<url>" help="Board URL"
+{% if board_kind == "github" -%}
+flag "--repo <repo>" help="GitHub repository in owner/repo format"
+example "mise run board-init https://github.com/orgs/example/projects/1 --repo example/app"
+{% else -%}
+example "mise run board-init <board-url>"
+{% endif -%}
+'''
+run = 'board init --kind {{ board_kind }} --url "${usage_url?}"{% if board_kind == "github" %} ${usage_repo:+--repo "$usage_repo"}{% endif %}'
+
+{% endif -%}
+[doctor.checks.docker]
+run = "docker info >/dev/null"
+hint = "Start Docker and check access to the daemon."
+
+[doctor.checks.env]
+run = "test -f .env"
+hint = "Copy .env.example to .env and set the database password."
+
+[doctor.checks.git]
+run = "git rev-parse --show-toplevel"
+hint = "Initialize the generated repository with git init."
+
+[tasks.help]
+description = "List tasks across the monorepo"
+tags = ["setup"]
+run = "mise tasks --all --no-global"
+
+[tasks.install]
+description = "Install backend and frontend dependencies"
+tags = ["setup"]
+depends = ["//apps/...:install"]
+
+[tasks.setup]
+description = "Install dependencies, check the environment and configure Git"
+tags = ["setup"]
+usage = '''
+long_about "Install both applications' dependencies and check Docker, .env and Git. Set local Git preferences and install the repository hooks with prek."
+example "mise run setup"
+'''
+depends = ["install"]
+run = [
+  "mise doctor project",
+  "git config --local pull.rebase true",
+  "git config --local rerere.enabled true",
+  "git config --local merge.weave.driver 'mise exec -- weave-driver %O %A %B %L %P'",
+  "git config --local --get commit.template >/dev/null || git config --local commit.template .gitmessage",
+  'prek install --hook-command "mise exec -- prek"',
+]
+
+[tasks.migrate]
+description = "Start PostgreSQL and apply pending migrations"
+tags = ["database"]
+run = ["docker compose up -d --wait db", "mise run //apps/backend:migrations-up"]
+
+[tasks.dev]
+description = "Migrate the database and start the API and frontend"
+tags = ["dev"]
+depends = ["migrate"]
+run = "mise run //apps/...:dev"
+
+[tasks.openapi]
+description = "Export OpenAPI spec and regenerate the client"
+tags = ["api"]
+depends = ["//apps/backend:openapi"]
+run = "mise run //apps/frontend:openapi"
+
+[tasks.lint]
+description = "Lint application code"
+tags = ["quality"]
+depends = ["//apps/...:lint"]
+
+[tasks.format]
+description = "Apply application formatters"
+tags = ["quality"]
+depends = ["//apps/...:format"]
+
+[tasks.test]
+description = "Run pytest and Vitest across both applications"
+tags = ["test"]
+run = "mise run //apps/...:test"
+
+[tasks.test-coverage]
+description = "Run pytest and Vitest with coverage reports"
+tags = ["test", "coverage"]
+run = "mise run //apps/...:test-coverage"
+
+[tasks.openapi-lint]
+description = "Regenerate the API schema and client and check for uncommitted changes"
+tags = ["api", "quality"]
+hide = true
+depends = ["openapi"]
+run = '''
+changes=$(git status --porcelain -- apps/backend/openapi.json apps/frontend/src/shared/api/generated)
+if [ -n "$changes" ]; then
+  echo "Regenerate openapi spec" >&2
+  echo "$changes" >&2
+  exit 1
+fi
+'''
+
+[tasks.docker-lint]
+description = "Validate Compose configuration and lint Dockerfiles"
+tags = ["quality", "build"]
+run = [
+  "docker compose --profile '*' config --quiet",
+  "hadolint apps/*/Dockerfile",
+]
+
+[tasks.docker-build]
+description = "Build all application images"
+tags = ["build"]
+depends = ["//apps/...:docker-build"]
+
+[tasks.ci-lint]
+description = "Lint CI files"
+tags = ["quality", "ci"]
+run = [
+{% if platform == "github" %}  "actionlint",
+{% else %}  "glab ci lint",
+{% endif %}
+]
+
+[tasks.check]
+description = "Run application checks and scan configuration, spelling and secrets"
+tags = ["quality"]
+depends = ["//apps/...:check", "docker-lint", "ci-lint"]
+run = ["ast-grep scan", "typos", "gitleaks git --redact --no-banner"]
+
+[tasks.security]
+description = "Scan source code and locked dependencies for vulnerabilities"
+tags = ["security"]
+run = [
+  "uvx --from semgrep==1.190.0 semgrep scan --config p/ci --metrics off --error apps",
+  "osv-scanner scan source -L apps/backend/uv.lock -L apps/frontend/package-lock.json",
+]
+
+[tasks.verify]
+description = "Run local checks, security scans, tests and builds"
+tags = ["ci", "quality"]
+usage = '''
+long_about "Regenerate the API schema and client, check links offline, run checks and tests, then build both Docker images. Requires Docker and a clean API schema and client."
+example "mise run verify"
+'''
+run = [
+  "mise run openapi-lint",
+  "mise run links -- --offline",
+  "mise run check ::: security ::: test ::: //apps/frontend:build",
+  "mise run docker-build",
+]
+
+[tasks.commit-lint]
+description = "Validate commit messages with commitlint"
+tags = ["quality", "workflow"]
+hide = true
+raw = true
+run = "npx --yes --prefer-offline @commitlint/cli@21.3.0 --default-config"
+
+[tasks.links]
+description = "Check links in tracked files with Lychee"
+tags = ["quality"]
+hide = true
+run = '''
+git ls-files -z --format='./%(path)' -- '*.md' '*.mdx' '*.markdown' '*.txt' '*.xml' '*.css' '*.html' '*.htm' |
+  xargs -0 -r lychee --no-progress --exclude-loopback --exclude-private --root-dir "$PWD/apps/frontend"
+'''
+
+[tasks.agent-run]
+description = "Run a prompt with a local agent CLI"
+tags = ["workflow"]
+usage = '''
+long_about "Run a local agent with the configured defaults. Supply a single prompt or pipe it on stdin."
+flag "--agent <agent>" {
+  help "Override the configured agent"
+  choices "opencode" "codex" "claude"
+}
+flag "--model <model>" help="Override the agent model"
+flag "--effort <level>" help="Set reasoning effort"
+flag "--read-only" help="Run in review mode"
+arg "[prompt]" help="Prompt to send instead of reading stdin"
+example "mise run agent-run --read-only 'Summarize the latest commit'"
+'''
+raw = true
+run = '''
+bash scripts/agent-run.sh ${usage_agent:+--agent "$usage_agent"} \
+  ${usage_model:+--model "$usage_model"} ${usage_effort:+--effort "$usage_effort"} \
+  ${usage_read_only:+--read-only} -- ${usage_prompt+"$usage_prompt"}
+'''
+
+[tasks.review]
+description = "Review committed changes and save a local JSON report"
+tags = ["workflow"]
+usage = '''
+long_about "Review commits since the merge base with the target branch. Save the report under .ocr without publishing it."
+flag "--quick" help="Run only the Engineer review"
+arg "[base]" help="Compare against this Git ref instead of the default branch"
+example "mise run review --quick main"
+'''
+run = 'bash scripts/review.sh ${usage_quick:+--quick} ${usage_base:+"$usage_base"}'
+
+[tasks.review-loop]
+description = "Publish a review and push verified fixes for the current request"
+tags = ["workflow"]
+usage = '''
+long_about "Run one review round on the open request for the current branch. Publish findings and push verified fixes. Start from a clean checkout with the current commit already pushed."
+example "mise run review-loop"
+'''
+run = "bash scripts/review-loop.sh"
+
+[tasks.ship]
+description = "Verify and push a task branch, opening a draft request"
+tags = ["workflow"]
+usage = '''
+long_about "Verify and push the current task branch. Use the configured agent to draft a new request if none exists. Keep existing request text unchanged."
+example "mise run ship"
+'''
+run = "bash scripts/ship.sh"
+
+[tasks.request-check]
+description = "Validate the request title and description"
+tags = ["ci", "workflow"]
+usage = '''
+flag "--title-max-length" help="Print the commit title limit instead of checking a request"
+arg "[request]" help="Request identifier (defaults to the current request)"
+example "mise run request-check 42"
+'''
+run = 'bash scripts/check-request.sh ${usage_title_max_length:+--title-max-length} ${usage_request:+"$usage_request"}'
+
+[tasks.request-ready]
+description = "Mark a draft ready for review"
+tags = ["workflow"]
+run = "bash scripts/request-ready.sh"
+
+[tasks.release]
+description = "Prepare an application release request"
+tags = ["release"]
+usage = '''
+arg "<app>" {
+  help "Application to release"
+  choices "backend" "frontend"
+}
+arg "[version]" help="Override the calculated version with X.Y.Z"
+example "mise run release backend"
+example "mise run release frontend 1.2.0"
+'''
+run = 'bash scripts/release.sh prepare "${usage_app?}" ${usage_version:+"$usage_version"}'
+
+[tasks.release-publish]
+description = "Create the tag and release for a merged application release"
+tags = ["release"]
+usage = '''
+long_about "Create the application tag and publish the release from the merged release commit."
+arg "<app>" {
+  help "Application to publish"
+  choices "backend" "frontend"
+}
+example "mise run release-publish backend"
+'''
+run = 'bash scripts/release.sh publish "${usage_app?}"'

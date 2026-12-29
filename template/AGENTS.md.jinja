@@ -1,0 +1,117 @@
+# {{ project_name }}
+
+{{ project_description }}
+
+## Project concept
+
+{{ project_concept }}
+
+## Development process
+
+- Define the expected behavior and acceptance criteria for each feature or fix.
+- Read the task context and follow the relevant [project guides](docs/README.md) and [glossary](docs/glossary.md).
+- Follow the [ICM workflow](docs/workflow/CONTEXT.md), loading only the current step, its inputs and relevant references.
+- Check the root configuration, application settings and scripts that govern the task.
+- Follow [Git flow](docs/git-flow.md) for branches, commits, requests and releases.
+- Set up the task worktree and switch to it at the start of [Work](docs/workflow/03_work/CONTEXT.md).
+- Return to the primary checkout before removing a merged worktree.
+- Check access to the Git platform when needed.
+{% if board_kind != "none" -%}
+- Check access to the project board before updating a ticket.
+- Keep the ticket status and progress notes current on the board.
+- Suggest creating a ticket if none exists.
+{% endif -%}
+- Explain the scope and rationale of any `docs/` change or ADR and get the author's explicit approval before editing.
+- If approval is unavailable, report the proposal and leave the documents unchanged.
+- The shared hook only sends a reminder. OpenCode and Claude Code also prompt for permission to edit `docs/`. Codex relies on you to ask.
+
+### Large tasks
+
+- Flag large changes early and agree on independently verifiable subtasks with the author.
+- Document the feature in an approved specification or design document alongside similar work.
+- Track the approved document in Git during Work and keep the agreed plan in `.tmp/workflow/output/02_plan/plan.md`.
+
+## External tools
+
+- Run `mise run help` to list available tasks.
+- Use `forge` for requests and releases on the configured Git platform.
+{% if board_kind != "none" -%}
+- Follow the [board setup instructions](README.md#set-up-the-task-board) and use `board` for tickets and status updates.
+{% endif -%}
+- Use Serena MCP or CodeGraph to locate symbols and trace their relationships.
+- Use `ast-grep` for structural code searches.
+
+## Development practices
+
+- Use English for code, documentation, logs, commits and requests.
+- Do not add code comments.
+- Keep each task and request focused on one outcome.
+- Trace existing behavior and check for ready-made solutions before writing custom code.
+- Write custom code only when you can name the specific gap it fills.
+- Double-check conclusions against the evidence before reporting them.
+- Keep replies concise unless the task or author calls for detail.
+- Use resources sparingly and stop processes you started when finished.
+- Remove temporary files you created once the required evidence is preserved.
+
+## Architecture
+
+- Follow the [architecture](docs/architecture/README.md) and [module boundaries](docs/modules.md) when placing changes.
+- Keep related behavior together and dependencies between modules minimal.
+- Keep business rules and state independent of UI, transport and persistence details.
+- Apply SOLID principles to classes and keep behavior close to the state it governs.
+- Avoid mutable global state.
+- Prefer clear repetition until a shared abstraction expresses a common rule.
+- Define the API in the backend and use the project's client generation task after contract changes.
+
+## Testing and self-checks
+
+- Follow the [testing guide](docs/testing.md) and [review policy](docs/review.md).
+- Run lint and typecheck for the affected applications after edits.
+- Test observable behavior, including invalid input and unauthorized access.
+- Check assumptions with focused tests or small scripts using representative inputs.
+- Exercise live endpoints with `curl` or browser flows with a headless browser when needed.
+- Rerun affected checks after edits and review the final diff.
+- Record commands, results and verification gaps in the ICM evidence and the request.
+
+## Security
+
+- Validate external input and enforce authorization on the server.
+- Keep secrets and personal data out of code, logs, test fixtures and reports.
+- Run tests and migration checks against isolated local databases in Docker.
+- Confirm the database target before running schema checks because they apply migrations.
+- Use read-only queries on development, shared and production databases unless the author explicitly approves writes.
+- Get explicit approval before discarding data.
+- Stage intended paths explicitly and preserve unrelated work.
+- Never bypass hooks, CI checks or required approvals.
+
+## Karpathy skill
+
+[Source](https://github.com/multica-ai/andrej-karpathy-skills)
+
+### 1. Think before coding
+
+- State assumptions and material tradeoffs before implementing.
+- Present plausible interpretations and ask the author to resolve unclear requirements.
+- Point out simpler approaches and challenge unnecessary complexity.
+
+### 2. Simplicity first
+
+- Implement only the requested behavior.
+- Avoid single-use abstractions and speculative configuration.
+- Handle realistic failures without adding branches for impossible cases.
+- Simplify the solution if less code would express the same behavior clearly.
+
+### 3. Surgical changes
+
+- Make every changed line traceable to the task.
+- Match existing style and leave unrelated code and formatting untouched.
+- Remove only imports, variables and functions your change made unused.
+- Report unrelated dead code without deleting it.
+
+### 4. Goal-driven execution
+
+- Pair each step of a multi-step plan with a concrete check.
+- For validation changes, test rejected inputs before implementing the rule.
+- For bug fixes, reproduce the failure with a test and keep it as a regression check.
+- For refactors, run the same behavior checks before and after the change.
+- Repeat affected checks until the acceptance criteria pass or report the specific blocker.

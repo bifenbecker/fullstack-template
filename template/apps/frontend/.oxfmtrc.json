@@ -1,0 +1,7 @@
+{
+  "ignorePatterns": ["dist/**", ".tmp/**", "playwright-report/**"],
+  "sortTailwindcss": {
+    "stylesheet": "./src/app/style.css",
+    "functions": ["clsx", "twMerge"]
+  }
+}

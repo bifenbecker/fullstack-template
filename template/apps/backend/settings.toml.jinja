@@ -1,0 +1,13 @@
+[default]
+title = {{ project_name | to_json(ensure_ascii=false) }}
+version = "0.1.0"
+description = {{ project_description | to_json(ensure_ascii=false) }}
+
+[default.cache]
+TTL_SECONDS = 60
+
+[default.log]
+LEVEL = "INFO"
+
+[dev.log]
+LEVEL = "DEBUG"

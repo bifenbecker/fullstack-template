@@ -1,0 +1,78 @@
+# Git flow
+
+This guide uses **request** for a {{ "GitHub pull request" if platform == "github" else "GitLab merge request" }}.
+
+## Branches
+
+- Create each task branch from the integration branch configured in `mise.toml` and target that branch when opening a request.
+- A child branch in a stack targets its parent. Open stacked requests manually.
+- Rebase task branches to keep them current.
+
+### Git setup
+
+`mise run setup` configures rebasing, the Weave merge driver and reuse of recorded conflict resolutions:
+
+```bash
+git config --local pull.rebase true
+git config --local merge.weave.driver 'mise exec -- weave-driver %O %A %B %L %P'
+git config --local rerere.enabled true
+```
+
+## Worktrees
+
+Manage worktrees with Worktrunk (`wt`). Agents should follow the `worktrunk` skill.
+
+## Commits
+
+Write commits and request titles in English. Use
+[Conventional Commits](https://www.conventionalcommits.org/):
+
+```text
+<type>(<scope>): <ticket> <description>
+```
+
+Use `feat`, `fix`, `refactor`, `perf`, `revert`, `docs`, `test`, `chore`, `ci`, or `build`.
+Both `scope` and `ticket` are optional. Omit the parentheses when there is no scope.
+Use `#123` for repository issues or `LAW-123` for external tasks, without brackets.
+Use lowercase for the description and omit the final period.
+Leave room in the subject for the request number, which is added to the
+squash commit at merge time. Build the squash body from the request as a whole; do not rewrite
+the task commits to add a guessed number.
+
+Explain why a nontrivial change was made in its commit body. Use `Refs: <ticket>` to preserve
+the task link and `Decision: <choice> — <reason>` for decisions agreed with a human. Mark breaking
+changes using Conventional Commits syntax.
+
+## Requests and review
+
+Run `mise run ship` to verify the branch, push it and open a draft request. The configured local agent uses `compose-request` to write the title and description for a new draft. Existing requests keep their text.
+The size warning uses `_.request.max_diff_lines` in `mise.toml`. Split large requests when practical.
+Run `mise run request-ready` to mark the draft ready for review.
+
+Write the description in English using the request template. Name the task or explain its
+absence, describe the change and how it was checked, and point reviewers to the important part.
+Use `## Proofs` only for actual evidence. Under `## Decisions`, include significant choices agreed
+with a human, their reasons and accepted tradeoffs; use `Decision:` trailers when opening the
+request and add decisions reached in review before closing their threads.
+
+### Ready to merge
+
+- The request is ready for review, with no conflicts or unresolved blocking discussions.
+- The pipeline is green; optional manual jobs do not count.
+- Require human approval unless `diff-classificator` returns `Risk: low` and `Auto-merge: yes` for the current diff. Always honor platform protections.
+- For an eligible request, the lead agent runs `forge request merge "$id" --squash --auto --sha "$head"` with the reviewed head SHA. Reclassify after any change.
+- Squash task requests and delete their source branches after merging.
+
+See the [review guide](review.md) for review roles and findings.
+
+## Releases and changelog
+
+Run the manual preparation job on `main` or run `mise run release backend` or `mise run release frontend` locally.
+Preparation uses a temporary worktree at the latest `origin/main` and opens a request with the application's version and `CHANGELOG.md`. Local edits stay in your checkout.
+
+Reserve changes to each application's `CHANGELOG.md` for release requests. A change to this file on `main` triggers creation of the tag and platform release at the merged commit.
+{% if platform == "gitlab" -%}
+Protect `main`, `backend/v*` and `frontend/v*`. The `release-publish` job runs after the earlier pipeline stages pass. Its `AUTOMATION_TOKEN` must be available to `automation/release` and allow the bot to create protected tags and releases.
+{% endif -%}
+`git-cliff` generates release notes from the application's Git history. `forge release create` publishes them on the repository host.
+The tag pipeline then pushes the versioned Docker image and `latest`. Check the pipeline before deploying.

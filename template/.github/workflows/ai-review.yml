@@ -1,0 +1,40 @@
+name: AI review
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  ai-review:
+    if: >-
+      !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.head_ref, 'release/') && github.event.pull_request.user.login != 'dependabot[bot]'
+    concurrency: ai-review-${{ github.event.pull_request.number }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.REVIEW_TOKEN }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+    steps:
+      - if: env.GH_TOKEN != '' && env.LLM_API_KEY != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          token: ${{ env.GH_TOKEN }}
+      - if: env.GH_TOKEN != '' && env.LLM_API_KEY != ''
+        uses: ./.github/actions/setup
+        with:
+          bot: review-bot
+          dependencies: "true"
+      - if: env.GH_TOKEN != '' && env.LLM_API_KEY != ''
+        run: |
+          git switch -C "$GITHUB_HEAD_REF"
+          agent=$(mise config get --file mise.toml _.agent.default)
+          package=$(mise config get --file mise.toml "_.agent.$agent.package")
+          mise exec -- npm install --global --prefix "$PWD/.tmp/agent" --allow-scripts="${package%@*}" "$package"
+          export "$(mise config get --file mise.toml "_.agent.$agent.key_env")=$LLM_API_KEY"
+          PATH="$PWD/.tmp/agent/bin:$PATH" mise run review-loop

@@ -1,0 +1,12 @@
+[project]
+name = "app-errors"
+version = "0.1.0"
+description = "Application errors: one base type, a canonical set of kinds, and how they are reported"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.168.3",
+]
+
+[build-system]
+requires = ["uv_build~=0.12.0"]
+build-backend = "uv_build"

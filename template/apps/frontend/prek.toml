@@ -1,0 +1,18 @@
+exclude = '^src/shared/api/generated/'
+
+[[repos]]
+repo = "local"
+hooks = [
+  { id = "format", name = "Format frontend", language = "system", entry = "mise run format --", files = '\.([cm]?[jt]sx?|css|html)$', stages = [
+    "pre-commit",
+  ] },
+  { id = "lint", name = "Lint frontend", language = "system", entry = "mise run lint --", files = '\.([cm]?[jt]sx?|css)$', stages = [
+    "pre-commit",
+  ] },
+  { id = "typecheck", name = "Check TypeScript types", language = "system", entry = "mise run typecheck", files = '\.(ts|tsx|mts|cts)$|^tsconfig\.json$', stages = [
+    "pre-push",
+  ], pass_filenames = false, include_deleted = true },
+  { id = "analysis", name = "Check frontend structure and dependencies", language = "system", entry = "mise run modules-lint ::: dependencies-lint", files = '\.[cm]?[jt]sx?$|^(knip|tsconfig)\.json$', stages = [
+    "pre-push",
+  ], pass_filenames = false, include_deleted = true },
+]

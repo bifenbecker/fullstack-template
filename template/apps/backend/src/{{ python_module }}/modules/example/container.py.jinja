@@ -1,0 +1,18 @@
+"""Example dependency providers."""
+
+from dependency_injector import containers, providers
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from {{ python_module }}.modules.example.services import ExampleService
+
+
+class ExampleContainer(containers.DeclarativeContainer):
+    """Build example services with the current database session."""
+
+    wiring_config = containers.WiringConfiguration(
+        modules=["{{ python_module }}.modules.example.routers"],
+        auto_wire=False,
+    )
+
+    session = providers.Dependency(instance_of=AsyncSession)
+    example_service = providers.Factory(ExampleService, session=session)

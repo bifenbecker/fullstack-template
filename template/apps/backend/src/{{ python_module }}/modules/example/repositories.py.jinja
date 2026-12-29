@@ -1,0 +1,26 @@
+"""Example persistence operations."""
+
+from typing import TYPE_CHECKING
+
+from advanced_alchemy.repository import SQLAlchemyAsyncRepository
+
+from {{ python_module }}.modules.example.models import Example
+
+if TYPE_CHECKING:
+    from advanced_alchemy.cache import CacheManager
+
+
+class ExampleRepository(SQLAlchemyAsyncRepository[Example]):
+    """Map repository operations to the examples table."""
+
+    model_type = Example
+
+    @property
+    def cache_manager(self) -> CacheManager | None:
+        """Return the cache manager configured for this session, if any."""
+        return self.session.info.get("cache_manager")
+
+    async def invalidate_lists(self) -> None:
+        """Invalidate cached lists after a successful insert."""
+        if (cache := self.cache_manager) is not None:
+            await cache.bump_model_version_async(self.model_type.__tablename__)

@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(apply_patch|Bash)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; bash \"$root/.agents/hooks/remind.sh\"",
+            "commandWindows": "bash -c \"if git rev-parse --git-dir >/dev/null 2>&1; then bash $(git rev-parse --show-cdup).agents/hooks/remind.sh; fi\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(apply_patch)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; bash \"$root/.agents/hooks/lint-format.sh\"",
+            "commandWindows": "bash -c \"if git rev-parse --git-dir >/dev/null 2>&1; then bash $(git rev-parse --show-cdup).agents/hooks/lint-format.sh; fi\""
+          }
+        ]
+      }
+    ]
+  }
+}

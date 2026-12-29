@@ -1,0 +1,152 @@
+{% from "env.jinja" import prefix with context -%}
+[env]
+UV_LOCKED = "true"
+{% raw -%}
+HYPOTHESIS_STORAGE_DIRECTORY = "{{config_root}}/.tmp/hypothesis"
+PYTHONPYCACHEPREFIX = "{{config_root}}/.tmp/pycache"
+{% endraw -%}
+
+[_.release]
+current = 'uv version --short'
+bump = 'UV_LOCKED=false uv version --no-sync "$1"'
+next_version = 'git-cliff --offline --count-tags "^backend/" --bumped-version'
+changelog = 'git-cliff --offline --tag-pattern "^backend/v[0-9]+\.[0-9]+\.[0-9]+$" --strip all --unreleased --tag "$1"'
+
+[tasks.docker-build]
+description = "Build the backend Docker image"
+tags = ["build"]
+usage = '''
+flag "--name <name>" help="Image name (defaults to the package name with a -backend suffix)"
+flag "--version <version>" help="Image tag (defaults to the package version)"
+example "mise run //apps/backend:docker-build --name api --version local"
+'''
+run = '''
+metadata=$(uv version --output-format json)
+name=${usage_name:-$(echo "$metadata" | jq -r .package_name)-backend}
+version=${usage_version:-$(echo "$metadata" | jq -r .version)}
+docker build -f Dockerfile -t "$name:$version" ../..
+'''
+
+[tasks.install]
+description = "Sync backend dependencies from uv.lock"
+tags = ["setup"]
+run = "uv sync"
+
+[tasks.dev]
+description = "Run the API with automatic reload"
+tags = ["dev", "api"]
+run = 'uv run granian --interface asgi --reload --reload-paths src --reload-paths main.py --reload-paths settings.toml --host 127.0.0.1 --port "${{ prefix }}_API__PORT" main:app'
+
+[tasks.lint]
+description = "Lint Python files with Ruff"
+tags = ["quality"]
+run = "uv run ruff check --"
+
+[tasks.format]
+description = "Apply Ruff fixes and format Python files"
+tags = ["quality"]
+run = '''
+#!/bin/sh
+set -e
+uv run ruff check --fix -- "$@"
+uv run ruff format -- "$@"
+'''
+
+[tasks.typecheck]
+description = "Check Python types with Pyright and ty"
+tags = ["quality"]
+run = ["uv run pyright", "uv run ty check main.py src migrations tests"]
+
+[tasks.dependencies-lint]
+description = "Check Python dependency declarations with deptry"
+tags = ["quality"]
+run = "uv run deptry ."
+
+[tasks.migrations-lint]
+description = "Require one Alembic head and check migration SQL with Squawk and SQLFluff"
+tags = ["database", "quality"]
+run = '''
+uv run alembic show head
+mkdir -p .tmp
+out=$(mktemp -d .tmp/migrations.XXXXXX)
+trap 'rm -rf "$out"' EXIT
+uv run alembic-squawk --revisions base:head --out-dir "$out"
+set -- "$out"/*.sql
+test -s "$1" || { echo "No SQL revisions generated" >&2; exit 1; }
+uv run squawk --assume-in-transaction "$@"
+uv run sqlfluff lint "$@"
+'''
+
+[tasks.code-lint]
+description = "Check dependencies, migrations, dead code, complexity and security"
+tags = ["quality", "security"]
+depends = ["dependencies-lint", "migrations-lint"]
+run = [
+  "uv run vulture main.py src tests --min-confidence 80",
+  "uv run complexipy main.py src",
+  "uv run radon cc main.py src -s -a",
+  "uv run bandit -q -r main.py src migrations",
+]
+
+[tasks.check]
+description = "Run backend lint, type, architecture and formatting checks"
+tags = ["quality"]
+depends = ["lint", "code-lint", "typecheck", "modules-lint"]
+run = "uv run ruff format --check ."
+
+[tasks.modules-lint]
+description = "Check Python import boundaries"
+tags = ["quality"]
+run = "uv run lint-imports --no-logo --cache-dir .tmp/import-linter"
+
+[tasks.test]
+description = "Run backend tests with pytest"
+tags = ["test"]
+run = "uv run pytest"
+
+[tasks.test-coverage]
+description = "Run pytest with code coverage"
+tags = ["test", "coverage"]
+env = { COVERAGE_CORE = "ctrace" }
+run = "uv run pytest --cov --cov-context=test --cov-report=term --cov-report=html --cov-report=xml"
+
+[tasks.migrations-up]
+description = "Apply all pending Alembic migrations"
+tags = ["database"]
+run = "uv run alembic upgrade head"
+
+[tasks.make-migrations]
+description = "Generate an Alembic migration"
+tags = ["database"]
+usage = '''
+arg "<message>" help="Migration description"
+example "mise run //apps/backend:make-migrations 'add users table'"
+'''
+run = 'uv run alembic revision --autogenerate -m "${usage_message?}"'
+
+[tasks.openapi]
+description = "Export the API schema to openapi.json"
+tags = ["api"]
+run = "uv run python -m {{ python_module }}.openapi"
+
+[tasks.mutation]
+description = "Run mutation tests with mutmut"
+tags = ["test"]
+run = '''
+out=.tmp/mutation
+mkdir -p "$out"
+status=0
+uv run mutmut run "$@" || status=$?
+uv run mutmut results > "$out/results.txt"
+sed -n 's/: survived$//p' "$out/results.txt" | while read -r mutant; do
+    uv run mutmut show "$mutant" || exit 1
+done > "$out/survivors.diff"
+uv run mutmut export-cicd-stats
+cp mutants/mutmut-cicd-stats.json "$out/stats.json"
+exit "$status"
+'''
+
+[tasks.api-fuzz]
+description = "Fuzz the running API with Schemathesis"
+tags = ["api", "test"]
+run = 'uv run schemathesis run "http://127.0.0.1:${{ prefix }}_API__PORT/openapi.json"'

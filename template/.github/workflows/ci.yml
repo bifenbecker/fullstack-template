@@ -1,0 +1,111 @@
+name: CI
+on:
+    push:
+        branches: [main]
+    pull_request:
+        types:
+            [
+                opened,
+                synchronize,
+                reopened,
+                ready_for_review,
+                converted_to_draft,
+                edited,
+            ]
+    workflow_dispatch:
+    merge_group:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ci-${{ github.event_name }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    commits:
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+            - if: github.event_name == 'push'
+              run: mise run commit-lint -- --last
+            - if: github.event_name == 'pull_request'
+              env:
+                  BASE: ${{ github.event.pull_request.base.sha }}
+                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+              run: mise run commit-lint -- --from "$BASE" --to "$HEAD_SHA"
+
+    request-check:
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+        permissions:
+            contents: read
+            pull-requests: read
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+            - run: mise run request-check ${{ github.event.pull_request.number }}
+              env:
+                  GH_TOKEN: ${{ github.token }}
+
+    checks:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+              with:
+                  dependencies: "true"
+            - run: mise run check
+            - run: mise run security
+            - run: mise run openapi-lint
+            - run: mise run links -- --offline
+
+    tests:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+              with:
+                  dependencies: "true"
+            - run: mise run test-coverage
+            - if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              with:
+                  name: coverage
+                  include-hidden-files: true
+                  path: |
+                      apps/backend/.tmp/coverage/html/
+                      apps/backend/.tmp/coverage/coverage.xml
+                      apps/frontend/.tmp/coverage/vitest/
+
+    build:
+        runs-on: ubuntu-latest
+        strategy:
+            matrix:
+                app: [backend, frontend]
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+            - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+              with:
+                  context: .
+                  file: apps/${{ matrix.app }}/Dockerfile
+                  cache-from: type=gha,scope=${{ matrix.app }}
+                  cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+                  push: false

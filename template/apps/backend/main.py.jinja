@@ -1,0 +1,10 @@
+"""ASGI entry point."""
+
+from {{ python_module }}.bootstrap.app import create_app
+from {{ python_module }}.bootstrap.container import AppContainer
+from {{ python_module }}.bootstrap.logging import configure_logging
+
+container = AppContainer()
+settings = container.settings()
+configure_logging(level=settings.log.level, env=settings.current_env)
+app = create_app(container)

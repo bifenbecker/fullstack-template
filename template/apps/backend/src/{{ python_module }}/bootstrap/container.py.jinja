@@ -1,0 +1,39 @@
+"""Application dependency container."""
+
+from advanced_alchemy.cache import CacheConfig
+from advanced_alchemy.extensions.fastapi import AdvancedAlchemy, AsyncSessionConfig, SQLAlchemyAsyncConfig
+from aiocache import SimpleMemoryCache
+from dependency_injector import containers, providers
+from sqlalchemy.util import LRUCache
+
+from {{ python_module }}.bootstrap.models import Base
+from {{ python_module }}.kernel.settings import Settings
+from {{ python_module }}.modules.example.container import ExampleContainer
+
+
+class AppContainer(containers.DeclarativeContainer):
+    """Provide dependencies shared by application entry points."""
+
+    settings = providers.Singleton(Settings.init)
+    cache = providers.Singleton(SimpleMemoryCache, ttl=settings.provided.cache.ttl_seconds)
+    alchemy = providers.Singleton(
+        AdvancedAlchemy,
+        config=providers.Factory(
+            SQLAlchemyAsyncConfig,
+            connection_string=settings.provided.db.url,
+            metadata=providers.Object(Base.metadata),
+            cache_config=providers.Factory(
+                CacheConfig,
+                backend="dogpile.cache.memory",
+                arguments=providers.Dict(cache_dict=providers.Factory(LRUCache, 32)),
+                expiration_time=settings.provided.cache.ttl_seconds,
+            ),
+            session_config=providers.Factory(AsyncSessionConfig, expire_on_commit=False),
+        ),
+    )
+    session = providers.ContextLocalResource(
+        AdvancedAlchemy.with_async_session,
+        alchemy,
+    )
+
+    example = providers.Container(ExampleContainer, session=session)

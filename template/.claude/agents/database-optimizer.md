@@ -1,0 +1,1 @@
+../../.agents/agents/database-optimizer.md

@@ -1,0 +1,47 @@
+id: no-tsx-eval
+language: Tsx
+severity: error
+message: Parse structured input instead of evaluating code.
+rule:
+  pattern: eval($$$ARGS)
+---
+id: no-inline-jsx-branching
+language: Tsx
+severity: error
+message: Compute conditions before rendering JSX.
+utils:
+  short-circuit:
+    any:
+      - pattern: $LEFT && $RIGHT
+      - pattern: $LEFT || $RIGHT
+
+  jsx:
+    any:
+      - kind: jsx_element
+      - kind: jsx_self_closing_element
+      - any:
+          - kind: parenthesized_expression
+          - kind: as_expression
+          - kind: satisfies_expression
+          - kind: non_null_expression
+        has:
+          matches: jsx
+
+rule:
+  any:
+    - matches: short-circuit
+      has:
+        field: right
+        matches: jsx
+
+    - any:
+        - matches: short-circuit
+        - kind: ternary_expression
+        - pattern: $LEFT ?? $RIGHT
+      inside:
+        kind: jsx_expression
+        stopBy:
+          any:
+            - kind: arrow_function
+            - kind: function_expression
+            - kind: statement_block

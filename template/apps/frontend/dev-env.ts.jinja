@@ -1,0 +1,29 @@
+{% from "env.jinja" import prefix with context -%}
+import { createEnv } from "@t3-oss/env-core";
+import { resolve } from "node:path";
+import { loadEnv } from "vite";
+import { z } from "zod";
+
+export function devEnv(mode: string) {
+  const web = "{{ prefix }}_WEB__PORT";
+  const api = "{{ prefix }}_API__PORT";
+  const port = z.coerce.number().int().min(1).max(65_535);
+  const env = createEnv({
+    server: {
+      [web]: port.default(5173),
+      [api]: port.default(8000),
+      API_PROXY_TARGET: z.httpUrl().optional(),
+    },
+    runtimeEnv: loadEnv(mode, resolve(import.meta.dirname, "../.."), [
+      web,
+      api,
+      "API_PROXY_TARGET",
+    ]),
+  });
+  return {
+    webPort: env[web],
+    apiPort: env[api],
+    apiURL: env.API_PROXY_TARGET ?? `http://127.0.0.1:${env[api]}`,
+    externalAPI: Boolean(env.API_PROXY_TARGET),
+  };
+}
