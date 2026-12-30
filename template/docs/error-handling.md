@@ -47,7 +47,7 @@ The text a caller sees is in English, like everything else the API returns.
 
 ## The last handler
 
-Anything not modelled becomes a 500 whose detail says nothing. What actually happened goes to the
+Anything not modeled becomes a 500 whose detail says nothing. What actually happened goes to the
 log with its traceback. This is deliberate: a caller cannot act on an internal failure, and may not
 be trusted with what it would reveal.
 

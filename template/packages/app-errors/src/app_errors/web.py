@@ -48,7 +48,7 @@ def http_problem(status: int, detail: str, *, instance: str, type_base: str) -> 
 
 
 def unexpected_problem(*, instance: str, type_base: str) -> ProblemDetails:
-    """Report a failure nobody modelled.
+    """Report a failure nobody modeled.
 
     The response hides internal details from the caller.
 

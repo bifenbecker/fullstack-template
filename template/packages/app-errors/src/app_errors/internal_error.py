@@ -1,4 +1,4 @@
-"""The error raised in place of a failure nobody modelled."""
+"""The error raised in place of a failure nobody modeled."""
 
 from dataclasses import dataclass
 from typing import ClassVar

@@ -16,7 +16,7 @@ hooks = [
   { id = "trailing-whitespace", exclude = '^\.agents/skills/(accessibility|best-practices|core-web-vitals|design|performance|react-best-practices|statechart|ui-styling|ui-ux-pro-max)/' },
   { id = "end-of-file-fixer", exclude = '^\.agents/skills/(accessibility|best-practices|core-web-vitals|design|performance|react-best-practices|statechart|ui-styling|ui-ux-pro-max)/' },
   { id = "check-toml" },
-  { id = "check-yaml", args = ["--disallow-unknown-tags"] },
+  { id = "check-yaml", args = ["--disallow-unknown-tags", "--allow-multiple-documents"] },
   { id = "check-vcs-permalinks" },
 ]
 

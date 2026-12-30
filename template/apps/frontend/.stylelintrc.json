@@ -1,5 +1,5 @@
 {
   "extends": ["stylelint-config-standard", "stylelint-config-tailwindcss"],
   "allowEmptyInput": true,
-  "ignoreFiles": ["**/*.{js,jsx,ts,tsx,mjs,mjsx,cjs,cjsx,mts,mtsx,cts,ctsx,html}"]
+  "ignoreFiles": ["**/{*,.*}.{js,jsx,ts,tsx,mjs,mjsx,cjs,cjsx,mts,mtsx,cts,ctsx,html}"]
 }
