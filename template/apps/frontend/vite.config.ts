@@ -2,7 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { visualizer } from "rollup-plugin-visualizer";
 import { defineConfig } from "vitest/config";
-import { devEnv } from "./dev-env";
+import { devEnv } from "./dev-env.ts";
 
 export default defineConfig(({ mode }) => {
   const env = devEnv(mode);

@@ -4,6 +4,7 @@
 !apps/frontend/index.html
 !apps/frontend/tsconfig.json
 !apps/frontend/vite.config.ts
+!apps/frontend/dev-env.ts
 !apps/frontend/src/
 !apps/frontend/nginx.conf
 **/__pycache__/
