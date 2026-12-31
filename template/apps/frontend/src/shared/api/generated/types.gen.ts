@@ -62,14 +62,14 @@ export type OffsetPaginationExampleResponse = {
  * An error as RFC 9457 describes it.
  *
  * Attributes:
- * type: URI reference identifying the problem type.
- * title: A short summary of that type, the same for every occurrence.
- * status: The HTTP status of this response.
- * detail: What went wrong this time.
- * code: Extension member: the machine-readable identity of the problem type.
- * instance: URI reference identifying this particular occurrence.
- * context: Extension member: the values that make the detail actionable.
- * errors: Extension member: the individual failures, when this problem aggregates several.
+ *     type: URI reference identifying the problem type.
+ *     title: A short summary of that type, the same for every occurrence.
+ *     status: The HTTP status of this response.
+ *     detail: What went wrong this time.
+ *     code: Extension member: the machine-readable identity of the problem type.
+ *     instance: URI reference identifying this particular occurrence.
+ *     context: Extension member: the values that make the detail actionable.
+ *     errors: Extension member: the individual failures, when this problem aggregates several.
  */
 export type ProblemDetails = {
   /**
@@ -119,10 +119,10 @@ export type ProblemDetails = {
  * there is exactly one response.
  *
  * Attributes:
- * code: The machine-readable identity of this individual failure.
- * detail: What is wrong with this particular thing.
- * pointer: A JSON Pointer (RFC 6901) at the offending part of the request, such as `#/age`.
- * context: The values behind this item — a limit that was exceeded, a value that was given.
+ *     code: The machine-readable identity of this individual failure.
+ *     detail: What is wrong with this particular thing.
+ *     pointer: A JSON Pointer (RFC 6901) at the offending part of the request, such as `#/age`.
+ *     context: The values behind this item — a limit that was exceeded, a value that was given.
  */
 export type ProblemItem = {
   /**

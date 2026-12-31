@@ -7,7 +7,7 @@ import * as z from "zod";
  *
  * A nonblank value of at most 120 characters.
  */
-export const zExampleCreate = z.object({
+export const zExampleCreate = z.strictObject({
   value: z
     .string()
     .min(1)
@@ -20,7 +20,7 @@ export const zExampleCreate = z.object({
  *
  * A stored example with its assigned identifier.
  */
-export const zExampleResponse = z.object({
+export const zExampleResponse = z.strictObject({
   id: z.int(),
   value: z.string(),
 });
@@ -48,10 +48,10 @@ export const zOffsetPaginationExampleResponse = z.object({
  * there is exactly one response.
  *
  * Attributes:
- * code: The machine-readable identity of this individual failure.
- * detail: What is wrong with this particular thing.
- * pointer: A JSON Pointer (RFC 6901) at the offending part of the request, such as `#/age`.
- * context: The values behind this item — a limit that was exceeded, a value that was given.
+ *     code: The machine-readable identity of this individual failure.
+ *     detail: What is wrong with this particular thing.
+ *     pointer: A JSON Pointer (RFC 6901) at the offending part of the request, such as `#/age`.
+ *     context: The values behind this item — a limit that was exceeded, a value that was given.
  */
 export const zProblemItem = z.object({
   code: z.string(),
@@ -66,14 +66,14 @@ export const zProblemItem = z.object({
  * An error as RFC 9457 describes it.
  *
  * Attributes:
- * type: URI reference identifying the problem type.
- * title: A short summary of that type, the same for every occurrence.
- * status: The HTTP status of this response.
- * detail: What went wrong this time.
- * code: Extension member: the machine-readable identity of the problem type.
- * instance: URI reference identifying this particular occurrence.
- * context: Extension member: the values that make the detail actionable.
- * errors: Extension member: the individual failures, when this problem aggregates several.
+ *     type: URI reference identifying the problem type.
+ *     title: A short summary of that type, the same for every occurrence.
+ *     status: The HTTP status of this response.
+ *     detail: What went wrong this time.
+ *     code: Extension member: the machine-readable identity of the problem type.
+ *     instance: URI reference identifying this particular occurrence.
+ *     context: Extension member: the values that make the detail actionable.
+ *     errors: Extension member: the individual failures, when this problem aggregates several.
  */
 export const zProblemDetails = z.object({
   code: z.string(),
